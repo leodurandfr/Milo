@@ -1029,10 +1029,14 @@ class TestScanChannel:
         service = NetworkShareService(
             AsyncMock(return_value=client), Mock(), AsyncMock(), Mock(return_value=None)
         )
+        # Navidrome's library list, which every scan's targets come from. Left
+        # to the real admin client, this test asked the unit's live Navidrome
+        # (green on the appliance) and found no cred file in CI (no scan, red).
+        service._libraries.mounted_library_ids = AsyncMock(return_value=[2])
         try:
             await service._storage.request_scan()
 
-            client.start_scan.assert_awaited_once()
+            client.start_scan.assert_awaited_once_with([2])
             assert service.scan_state()["scanning"] is True
             service._on_storages_changed.assert_awaited_once()
             assert service._scan_kick.is_set()
