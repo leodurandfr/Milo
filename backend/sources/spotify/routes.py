@@ -39,7 +39,7 @@ def setup_spotify_routes(source_provider) -> APIRouter:
 
 
 @contextlib.asynccontextmanager
-async def _library_errors(context: str):
+async def _library_errors(context: str, unavailable_level: int = logging.WARNING):
     """Nobody signed in (or the daemon down) is a state the browser shows: 409,
     logged at warning. A daemon that answered and refused is a failure: 503."""
     try:
@@ -47,7 +47,7 @@ async def _library_errors(context: str):
     except HTTPException:
         raise
     except SpotifyUnavailable as exc:
-        logger.warning(f"{context}: {exc}")
+        logger.log(unavailable_level, f"{context}: {exc}")
         raise HTTPException(status_code=409, detail=str(exc))
     except SpotifyLibraryError as exc:
         logger.error(f"{context}: {exc}")
@@ -299,11 +299,15 @@ async def get_artist(
 async def get_context_cover(uri: str, source: SpotifySource = Depends(get_source)) -> Response:
     """The picture of a playlist that has none in the library: a redirect to
     the mosaic of its first albums, as the Spotify apps draw it. 404 for an
-    empty playlist, which the browser draws as its placeholder."""
+    empty playlist, which the browser draws as its placeholder.
+
+    A refusal is logged at debug, as for any optional asset: a source switch
+    while the home is loading stops the daemon under the covers still asked
+    for, and each would otherwise reach the logs page as a warning."""
     if source.account is None:
-        logger.warning("Spotify cover: nobody is signed in")
+        logger.debug("Spotify cover: nobody is signed in")
         raise HTTPException(status_code=409, detail="Spotify is not signed in")
-    async with _library_errors("Spotify cover"):
+    async with _library_errors("Spotify cover", unavailable_level=logging.DEBUG):
         cover = await source.library.cover(uri)
     if cover is None:
         logger.debug("Spotify cover: nothing to draw one from")

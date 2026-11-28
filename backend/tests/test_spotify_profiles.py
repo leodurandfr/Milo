@@ -1158,6 +1158,25 @@ async def test_the_library_answers_409_when_spotify_is_not_running(world):
     assert answer.value.status_code == 409
 
 
+async def test_a_cover_asked_of_a_stopped_spotify_stays_off_the_logs_page(world, caplog):
+    """A source switch while the home loads stops go-librespot under the covers
+    still in flight (measured: five at once from the iOS app). Each is refused
+    409 like a listing, but only the listing is a warning the logs page shows;
+    a cover is an optional asset, and five warnings per switch were noise.
+    The race is the source's stop closing the library while the account is
+    still known, so the refusal is the library's, not the signed-out one."""
+    await world.source.library.close()
+    assert world.source.account is not None
+    caplog.set_level(logging.DEBUG, logger=routes.logger.name)
+    for route in (routes.get_context_cover, routes.get_context):
+        with pytest.raises(HTTPException) as answer:
+            await route(PLAYLIST, source=world.source)
+        assert answer.value.status_code == 409
+    levels = {record.getMessage().split(":")[0]: record.levelno for record in caplog.records}
+    assert levels["Spotify cover"] == logging.DEBUG
+    assert levels["Spotify listing"] == logging.WARNING
+
+
 async def test_no_route_or_push_answers_a_credential(world):
     """The blob is reusable from any device: it must never leave the backend."""
     answer = await routes.get_profiles(source=world.source)
