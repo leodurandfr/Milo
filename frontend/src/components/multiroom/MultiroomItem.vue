@@ -93,7 +93,7 @@
           class="volume-control"
           :class="{ 'visible': !isLoading }"
         >
-          <LevelSlider
+          <RangeSlider
             :model-value="displayVolume"
             :min="sliderMin"
             :max="sliderMax"
@@ -101,7 +101,7 @@
             :disabled="isLoading"
             :muted="client.equalizerMuted"
             unit="dB"
-            :label="client.name"
+            drag-anywhere
             @input="handleVolumeInput"
             @drag-end="handleVolumeRelease"
           />
@@ -179,7 +179,7 @@
 
           <!-- Client volume slider (when online) -->
           <div v-else class="client-volume">
-            <LevelSlider
+            <RangeSlider
               :model-value="getClientDisplayVolume(zoneClient.mac_id, zoneClient.equalizerVolume)"
               :min="sliderMin"
               :max="sliderMax"
@@ -187,7 +187,7 @@
               :disabled="isLoading"
               :muted="zoneClient.equalizerMuted"
               unit="dB"
-              :label="zoneClient.name"
+              drag-anywhere
               @input="(v) => handleClientVolumeInput(zoneClient.mac_id, v)"
               @drag-end="handleClientVolumeRelease(zoneClient.mac_id)"
             />
@@ -210,7 +210,7 @@
 
 <script setup>
 import { ref, computed, watch, inject } from 'vue';
-import LevelSlider from '@/components/ui/LevelSlider.vue';
+import RangeSlider from '@/components/ui/RangeSlider.vue';
 import Toggle from '@/components/ui/Toggle.vue';
 import SvgIcon from '@/components/ui/SvgIcon.vue';
 import { useSettingsStore } from '@/stores/settingsStore';
@@ -921,7 +921,7 @@ function handleClientMuteToggle(clientMacId, muted) {
 
 /* The slider's stand-ins — the skeleton while loading, the offline and
    external-volume labels — take its rail's box: the rail's own height token
-   (one value per viewport, shared with LevelSlider) and its pill ends. */
+   (one value per viewport, shared with RangeSlider) and its pill ends. */
 .volume-skeleton,
 .client-offline,
 .client-external-volume {
