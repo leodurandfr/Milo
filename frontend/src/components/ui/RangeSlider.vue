@@ -2,11 +2,12 @@
 <!-- A native <input type="range"> drawn as Milō's slider: the browser drags
      and snaps; the component maps stops to values and hands the track one
      number, where the value sits from 0 to 1, which places the fill and the
-     knob — so the two glide together from stop to stop. With `drag-anywhere`
-     the whole rail takes the finger and moves the value by how far it
-     travels, never to where it lands. -->
+     knob — so the two glide together from stop to stop. The browser's own
+     thumb takes no pointer: the finger lands on the whole rail (on the knob
+     alone when vertical) and moves the value by how far it travels, never to
+     where it lands. -->
 <template>
-  <div :class="['slider-container', orientation, { disabled: disabled && !placeholder, placeholder, muted, stepped: isStepped, dragging: isHeld, labeled: hasLabel, glide, 'drag-anywhere': dragAnywhere }]"
+  <div :class="['slider-container', orientation, { disabled: disabled && !placeholder, placeholder, muted, stepped: isStepped, dragging: isHeld, labeled: hasLabel, glide }]"
     :style="{ '--fraction': fraction }">
     <span v-if="hasLabel" class="slider-label text-body-medium">{{ label }}</span>
 
@@ -31,7 +32,6 @@
         :disabled="disabled || placeholder"
         :aria-label="label || null"
         :aria-valuetext="currentLabel"
-        @pointerdown="startDrag"
         @input="handleInput"
         @change="handleChange"
       />
@@ -99,12 +99,7 @@ const props = defineProps({
   // fill, knob, passed stop or figure, so no position is asserted. Inert, but
   // not dimmed like `disabled` — it is the control's shape waiting for a value,
   // not a refusal, and a dimmed faint track all but disappears.
-  placeholder: { type: Boolean, default: false },
-  // The whole rail takes the pointer, not the knob alone, and the value moves
-  // by how far the finger travels from where it landed — no jump to the touch
-  // point, nothing until it moves: for a slider set on a touch screen, where a
-  // 28px knob is a small target (the multiroom volumes on the kiosk).
-  dragAnywhere: { type: Boolean, default: false }
+  placeholder: { type: Boolean, default: false }
 });
 
 const emit = defineEmits(['update:modelValue', 'input', 'change', 'drag-start', 'drag-end']);
@@ -112,20 +107,24 @@ const emit = defineEmits(['update:modelValue', 'input', 'change', 'drag-start', 
 const { held: isDragging, press } = usePointerHold({ onRelease: stopDrag });
 const timer = useTimer();
 
-// Touch on a drag-anywhere rail waits a beat before showing the knob held: a
-// finger starting to scroll the list is cancelled by the browser within it.
+// A horizontal rail takes the pointer, not the knob alone, and the value
+// moves by how far the finger travels from where it landed — no jump to the
+// touch point, nothing until it moves: a 28px knob is a small target on the
+// kiosk's touch screen. A vertical rail leaves the page's scroll to the
+// browser (the EQ's ten bands fill the modal's width, and a whole rail taking
+// the finger would make them a band no scroll can cross): its knob alone,
+// widened for the finger, takes the press. A touch on a rail waits a beat before showing the knob held: a finger
+// starting to scroll the list is cancelled by the browser within it.
 const TOUCH_HOLD_DELAY_MS = 120;
-// A touch on such a rail moves the value only once it has travelled this far,
+// A touch on the rail moves the value only once it has travelled this far,
 // and further along the rail than across it: before that it may be a scroll
 // the browser has not claimed yet, and a value set by it would be sent.
 const TOUCH_SLOP_PX = 8;
 
 const railRef = ref(null);
 const knobRef = ref(null);
-// The knob drawn held: as long as the press on the thumb, or, on a
-// drag-anywhere rail, once the press is an edit (or a touch has stayed).
-const railHeld = ref(false);
-const isHeld = computed(() => (props.dragAnywhere ? railHeld.value : isDragging.value));
+// The knob drawn held: once the press is an edit, or a touch has stayed.
+const isHeld = ref(false);
 let railDrag = null;
 let holdTimer = null;
 
@@ -219,30 +218,21 @@ function valueOf(input) {
   return clamp(parseFloat(raw.toFixed(decimals.value)), props.min, props.max);
 }
 
-// Only the thumb takes the pointer (the input itself has pointer-events off),
-// so a press is a press on the thumb: a touch on the track scrolls the page.
-function startDrag(event) {
-  if (props.disabled || props.placeholder || !press(event)) return;
-  localDragValue.value = props.modelValue;
-  dragStartValue = props.modelValue;
-  lastCommitted = null;
-  emit('drag-start');
-}
-
-// A press anywhere on the rail (drag-anywhere only; the thumb takes no pointer
-// there). A mouse edits at once; a touch waits for the slop, which tells a
-// drag along the rail from a scroll across it.
+// A press on the rail, or on a vertical one's knob. A mouse, or a finger on
+// the knob, edits at once; a touch on the rail waits for the slop, which tells
+// a drag along the rail from a scroll across it.
 function startRailDrag(event) {
-  if (!props.dragAnywhere || props.disabled || props.placeholder || !press(event)) return;
   const vertical = props.orientation === 'vertical';
+  const onKnob = event.target === knobRef.value;
+  if ((vertical && !onKnob) || props.disabled || props.placeholder || !press(event)) return;
   const rail = railRef.value.getBoundingClientRect();
   const knob = vertical ? knobRef.value.offsetHeight : knobRef.value.offsetWidth;
   // The knob's run: the rail less the knob and its 2px each side.
   const travel = Math.max(1, (vertical ? rail.height : rail.width) - knob - 4);
   railDrag = { x0: event.clientX, y0: event.clientY, start: position.value, travel, engaged: false, abandoned: false };
   event.currentTarget.setPointerCapture?.(event.pointerId);
-  if (event.pointerType === 'touch') {
-    holdTimer = timer.setTimeout(() => { railHeld.value = isDragging.value && !railDrag?.abandoned; }, TOUCH_HOLD_DELAY_MS);
+  if (event.pointerType === 'touch' && !onKnob) {
+    holdTimer = timer.setTimeout(() => { isHeld.value = isDragging.value && !railDrag?.abandoned; }, TOUCH_HOLD_DELAY_MS);
   } else {
     engageRail(event);
   }
@@ -254,7 +244,7 @@ function engageRail(event) {
   railDrag.x0 = event.clientX;
   railDrag.y0 = event.clientY;
   railDrag.start = position.value;
-  railHeld.value = true;
+  isHeld.value = true;
   localDragValue.value = props.modelValue;
   dragStartValue = props.modelValue;
   lastCommitted = null;
@@ -271,7 +261,7 @@ function moveRailDrag(event) {
     if (Math.max(Math.abs(along()), across) < TOUCH_SLOP_PX) return;
     if (across >= Math.abs(along())) {
       railDrag.abandoned = true;
-      railHeld.value = false;
+      isHeld.value = false;
       return;
     }
     engageRail(event);
@@ -304,15 +294,13 @@ function handleInput(event) {
 // by the time the browser fires its own change, a caller that binds the value
 // without v-model has not seen it, and the input has been put back.
 function stopDrag() {
-  if (props.dragAnywhere && railDrag) {
-    const engaged = railDrag.engaged;
-    if (holdTimer !== null) timer.clear(holdTimer);
-    holdTimer = null;
-    railDrag = null;
-    railHeld.value = false;
-    // A touch that never became an edit (a tap, a scroll) started none.
-    if (!engaged) return;
-  }
+  const engaged = railDrag?.engaged;
+  if (holdTimer !== null) timer.clear(holdTimer);
+  holdTimer = null;
+  railDrag = null;
+  isHeld.value = false;
+  // A touch that never became an edit (a tap, a scroll) started none.
+  if (!engaged) return;
   const value = effectiveValue.value;
   if (value !== dragStartValue) {
     lastCommitted = value;
@@ -394,8 +382,8 @@ function handleChange(event) {
    continuous slider is dragged it follows the finger untransitioned; between
    stops it glides, quickly and without a spring, so a fast sweep does not
    bounce at each stop. A value changed elsewhere is not eased unless the
-   caller asks (`glide`): the invisible thumb that takes the pointer jumps at
-   once, and a knob still on its way would be pressed beside it — a fair price
+   caller asks (`glide`): a drag starts from the value, not from where the
+   knob is drawn, and a knob still on its way would move off its path — a fair price
    for a whole curve moving in one go, not for a level the encoder streams.
    A press drops --fraction from the list, which cancels a glide in flight. */
 
@@ -480,8 +468,8 @@ function handleChange(event) {
 }
 
 /* === THE NATIVE INPUT === */
-/* Only the thumb takes the pointer: a touch on the track lands on what is
-   under it and scrolls the page, as the slider never moved on a track tap. */
+/* The input takes no pointer, its thumb neither: the rail does (below). It
+   stays for the keys, the focus and what a screen reader announces. */
 .range-input {
   position: absolute;
   margin: 0;
@@ -538,8 +526,7 @@ function handleChange(event) {
   background: transparent;
   box-shadow: none;
   opacity: 0;
-  cursor: pointer;
-  pointer-events: auto;
+  pointer-events: none;
 }
 
 .range-input::-moz-range-thumb {
@@ -550,8 +537,7 @@ function handleChange(event) {
   background: transparent;
   box-shadow: none;
   opacity: 0;
-  cursor: pointer;
-  pointer-events: auto;
+  pointer-events: none;
 }
 
 /* A fader cap across a vertical track: wider than tall, as horizontally. */
@@ -565,45 +551,46 @@ function handleChange(event) {
   height: var(--knob-width);
 }
 
-.range-input:disabled::-webkit-slider-thumb {
-  cursor: not-allowed;
-}
 
-.range-input:disabled::-moz-range-thumb {
-  cursor: not-allowed;
-}
-
-/* A drag-anywhere rail takes the pointer itself, the thumb none: the finger
-   lands anywhere on it. Scrolling across the rail stays the browser's. */
-.drag-anywhere .slider-rail {
-  cursor: grab;
+/* A horizontal rail takes the pointer, the thumb none: the finger lands
+   anywhere on it, and scrolling across it stays the browser's. A vertical
+   one takes it on its knob only, 8px wider all round than drawn, and the
+   page scrolls over the rest. */
+.slider-rail {
   user-select: none;
   -webkit-tap-highlight-color: transparent;
 }
 
-.drag-anywhere.horizontal .slider-rail {
+.horizontal .slider-rail {
   touch-action: pan-y;
+  cursor: grab;
 }
 
-.drag-anywhere.vertical .slider-rail {
-  touch-action: pan-x;
+.vertical .range-knob {
+  pointer-events: auto;
+  touch-action: none;
+  cursor: grab;
 }
 
-.drag-anywhere.dragging .slider-rail {
+.vertical .range-knob::before {
+  content: '';
+  position: absolute;
+  inset: -8px;
+}
+
+.horizontal.dragging .slider-rail,
+.vertical.dragging .range-knob {
   cursor: grabbing;
 }
 
-.drag-anywhere.disabled .slider-rail,
-.drag-anywhere.placeholder .slider-rail {
+.horizontal.disabled .slider-rail,
+.vertical.disabled .range-knob {
+  cursor: not-allowed;
+}
+
+.horizontal.placeholder .slider-rail,
+.vertical.placeholder .range-knob {
   cursor: default;
-}
-
-.drag-anywhere .range-input::-webkit-slider-thumb {
-  pointer-events: none;
-}
-
-.drag-anywhere .range-input::-moz-range-thumb {
-  pointer-events: none;
 }
 
 /* === KNOB === */

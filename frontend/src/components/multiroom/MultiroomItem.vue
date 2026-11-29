@@ -101,7 +101,6 @@
             :disabled="isLoading"
             :muted="client.equalizerMuted"
             unit="dB"
-            drag-anywhere
             @input="handleVolumeInput"
             @drag-end="handleVolumeRelease"
           />
@@ -187,8 +186,7 @@
               :disabled="isLoading"
               :muted="zoneClient.equalizerMuted"
               unit="dB"
-              drag-anywhere
-              @input="(v) => handleClientVolumeInput(zoneClient.mac_id, v)"
+                @input="(v) => handleClientVolumeInput(zoneClient.mac_id, v)"
               @drag-end="handleClientVolumeRelease(zoneClient.mac_id)"
             />
           </div>
