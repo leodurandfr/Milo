@@ -328,7 +328,15 @@ function showAccentPopup(keyEl, key) {
 // finger types its own key when it lifts, and a timer is never orphaned by the
 // next press. The accent popup belongs to the one finger whose long press
 // opened it; the others go on typing their keys.
-const presses = new Map(); // pointerId → { key, el, longPressTimer }
+//
+// A long press is what the finger did, read off the events' own timestamps,
+// not what the timer saw: on a busy Pi (a search rendering its results) input
+// reaches the page several hundred ms late, so a 60 ms tap's pointerup was
+// measured arriving ~600 ms after its pointerdown was handled — after the
+// timer had opened the accent popup, which then took the release and typed
+// nothing (in French every vowel, c and y have accents). The timer still
+// opens the popup; a release that was a tap closes it and types the key.
+const presses = new Map(); // pointerId → { key, el, longPressTimer, downAt }
 let accentOwner = null; // pointerId of the finger the accent popup follows
 let pressPopupOwner = null; // pointerId of the finger the press popup echoes
 
@@ -363,7 +371,7 @@ function onKeyPointerDown(event, key) {
   // accent popup it may still hold.
   if (pointerId === accentOwner) cleanupAccentListeners();
   releasePress(pointerId);
-  const press = { key, el: event.currentTarget, longPressTimer: null };
+  const press = { key, el: event.currentTarget, longPressTimer: null, downAt: event.timeStamp };
   presses.set(pointerId, press);
   pressPopupOwner = pointerId;
   showPressPopup(press.el, key);
@@ -386,13 +394,19 @@ function onKeyPointerDown(event, key) {
 
 function onKeyPointerUp(event) {
   const pointerId = event.pointerId;
-  // The finger the accent popup follows: the document-level handler picks
-  // the accent it slid to.
-  if (pointerId === accentOwner) return;
-
   // Only a press that went down on a key and was not dropped since (a
   // cancel, the window losing focus) types.
   const press = presses.get(pointerId);
+
+  if (pointerId === accentOwner) {
+    // The finger the accent popup follows: the document-level handler picks
+    // the accent it slid to — unless the finger lifted before a long press,
+    // and only the late delivery of its release let the timer open the popup.
+    // Closing it here removes that handler before the event reaches it.
+    if (!press || event.timeStamp - press.downAt >= LONG_PRESS_DURATION) return;
+    cleanupAccentListeners();
+  }
+
   if (!press) return;
   releasePress(pointerId);
   addChar(press.key);
@@ -490,12 +504,20 @@ function isAncestorHidden(el) {
   return false;
 }
 
+// A field still mounted but no longer drawn: a navigation the full player
+// covers is kept mounted and skipped by `content-visibility: hidden`
+// (useCover), which no opacity reads — the auto player opening over a search
+// left the keyboard over the player, typing into a field nobody could see.
+function isNotDrawn(el) {
+  return el.checkVisibility?.({ visibilityProperty: true }) === false;
+}
+
 function startOriginCheck() {
   stopOriginCheck();
   originCheckInterval = timer.setInterval(() => {
     const el = keyboardState.originElement.value;
     if (!el) return;
-    if (!el.isConnected || isAncestorHidden(el)) {
+    if (!el.isConnected || isAncestorHidden(el) || isNotDrawn(el)) {
       handleClose();
     }
   }, 200);

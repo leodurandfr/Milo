@@ -15,6 +15,16 @@
  * this fails a repeat nothing stops goes on erasing, ten characters a second,
  * every field opened after it until the kiosk is restarted.
  *
+ * A tap is a tap however late the browser hands it over. On a busy Pi a 60 ms
+ * tap's release was measured reaching the page ~600 ms after its press was
+ * handled, after the long-press timer had opened the accent popup; if this
+ * fails the popup takes the release and the key types nothing — in French
+ * every vowel, c and y, so a search "types nothing".
+ *
+ * The keyboard closes when its field is no longer drawn (the auto player
+ * covering a search): if this fails it stays over the player, typing into a
+ * field nobody sees.
+ *
  * VirtualKeyboard is mounted as the host it is in App.vue and driven by pointer
  * events on its keys; what is asserted is the value the open field receives
  * through its onChange, never the DOM.
@@ -65,8 +75,12 @@ describe('VirtualKeyboard — presses', () => {
 
   const backspaceKey = () => wrapper.find('.key-backspace').element;
 
-  function pointer(el, type, pointerId) {
-    el.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId }));
+  // Stamped on the fake clock, as a touchscreen stamps an event when the
+  // finger moves; `at` stamps it earlier, for an event the page gets late.
+  function pointer(el, type, pointerId, at = Date.now()) {
+    const event = new PointerEvent(type, { bubbles: true, cancelable: true, pointerId });
+    Object.defineProperty(event, 'timeStamp', { value: at });
+    el.dispatchEvent(event);
   }
 
   it('two overlapping fingers each type their own key', async () => {
@@ -109,6 +123,20 @@ describe('VirtualKeyboard — presses', () => {
     pointer(key('e'), 'pointerup', 1); // lifted without sliding: no accent
 
     expect(typed).toBe('r');
+  });
+
+  it('a tap handed over late types its key, though the popup opened meanwhile', async () => {
+    i18n.currentLanguage.value = 'french';
+    await openField();
+
+    const down = Date.now();
+    pointer(key('e'), 'pointerdown', 1, down);
+    vi.advanceTimersByTime(600); // the page was busy: the timer ran first
+    pointer(key('e'), 'pointerup', 1, down + 60);
+    pointer(key('r'), 'pointerdown', 2);
+    pointer(key('r'), 'pointerup', 2);
+
+    expect(typed).toBe('er');
   });
 
   it('a canceled press types nothing, and its long press ends with it', async () => {
@@ -177,5 +205,22 @@ describe('VirtualKeyboard — presses', () => {
     left = typed;
     vi.advanceTimersByTime(1000);
     expect(typed).toBe(left);
+  });
+
+  it('closes when its field is no longer drawn', async () => {
+    const field = document.createElement('input');
+    document.body.appendChild(field);
+    let drawn = true;
+    field.checkVisibility = () => drawn;
+    useVirtualKeyboard().open({ originElement: field });
+    await nextTick();
+
+    vi.advanceTimersByTime(400);
+    expect(useVirtualKeyboard().isVisible.value).toBe(true);
+
+    drawn = false; // the full player came over its navigation
+    vi.advanceTimersByTime(400);
+    expect(useVirtualKeyboard().isVisible.value).toBe(false);
+    field.remove();
   });
 });
