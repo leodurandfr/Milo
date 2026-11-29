@@ -34,6 +34,17 @@ And the plausibility gate below now runs *inside one artist's catalogue*, where
 the artist is already certain — so it only has to judge the name, which is what
 lets `Wild Wild West` match `Wild Wild West (feat. Dru Hill & Kool Moe Dee)`.
 
+**A name is not always one artist.** iTunes carries homonyms, and an exact
+name is then several ids — measured 2026-11-29 on the FR store: `Fatima`
+answers five artists, the first a hard-rock act and the singer of `Follow You
+(feat. Floating Points) - EP` only the third. Keeping the first id read the
+wrong catalogue and left the record coverless. So every id whose name matches
+exactly is kept, in the order `/search` ranks them, and the record decides
+between them: the first catalogue that holds it *exactly* wins, else the first
+that holds it plausibly. Still nothing looser than an exact artist name — the
+homonyms only widen which catalogues are read, never what counts as a match —
+and it costs nothing for an artist whose name is theirs alone.
+
 Fully async (aiohttp). Results are cached per query, misses included, and calls
 are serialised + lightly throttled. A lookup that could not be *performed* is
 not a miss and is never cached — see `_LookupUnavailable`.
@@ -187,10 +198,10 @@ class ArtworkResolver:
         # (artist|title|album) → URL or None (misses cached to avoid re-querying;
         # a lookup that could not run is not a miss, and is not cached).
         self._cache: "OrderedDict[str, Optional[str]]" = OrderedDict()
-        # An artist is asked about once: their id, then each half of their
+        # An artist is asked about once: their ids, then each half of their
         # catalogue. Playing a record track by track is the normal case here,
         # and it is what makes this cheaper than a query per track.
-        self._artist_ids: "OrderedDict[str, Optional[int]]" = OrderedDict()
+        self._artist_ids: "OrderedDict[str, List[int]]" = OrderedDict()
         self._catalogues: "OrderedDict[tuple, List[tuple]]" = OrderedDict()
         self._lock = asyncio.Lock()
         self._last_call = 0.0
@@ -285,20 +296,20 @@ class ArtworkResolver:
         if not (artist or "").strip():
             return await self._by_title(q_title) if q_title else None
 
-        artist_id = await self._artist_id(artist)
-        if artist_id is None:
+        artist_ids = await self._artist_ids_named(artist)
+        if not artist_ids:
             return None
 
         if album:
-            url = await self._from_catalogue(
-                artist_id, _ALBUM_ENTITY, self._clean_query_field(album)
+            url = await self._from_catalogues(
+                artist_ids, _ALBUM_ENTITY, self._clean_query_field(album)
             )
             if url:
                 return url
 
         if not q_title:
             return None
-        return await self._from_catalogue(artist_id, _SONG_ENTITY, q_title)
+        return await self._from_catalogues(artist_ids, _SONG_ENTITY, q_title)
 
     async def _by_title(self, q_title: str) -> Optional[str]:
         """The artist-less path: one term search, judged on the track name."""
@@ -310,7 +321,7 @@ class ArtworkResolver:
             logger.info(f"Cover found for {q_title!r} (title alone)")
         return url
 
-    async def _artist_id(self, artist: str) -> Optional[int]:
+    async def _artist_ids_named(self, artist: str) -> List[int]:
         """The one fuzzy question this module asks, and the only `/search` call.
 
         A name is accepted only when it comes back *identical* (accents and
@@ -318,6 +329,10 @@ class ArtworkResolver:
         artist completely, so a near-miss here would hand a whole catalogue to
         the wrong person — which is the failure `music_library/artist_images.py`
         was written to undo for artist photos.
+
+        Every identical name is kept, in `/search`'s order, because one name can
+        be several artists (the module docstring's `Fatima`): which of them made
+        the record is the catalogue's to say, not the ranking's.
 
         Cached per artist string, misses included: an artist iTunes does not
         carry must not be re-asked on every track of their record.
@@ -327,7 +342,7 @@ class ArtworkResolver:
             self._artist_ids.move_to_end(key)
             return self._artist_ids[key]
 
-        found: Optional[int] = None
+        found: List[int] = []
         for candidate in _artist_candidates(artist):
             if not candidate:
                 continue
@@ -336,20 +351,53 @@ class ArtworkResolver:
                 {"term": candidate, "entity": "musicArtist", "limit": "5"},
             )
             for res in data.get("results", []):
-                if _same_name(candidate, res.get("artistName", "")):
-                    found = res.get("artistId")
-                    break
-            if found is not None:
-                logger.info(f"Artist {candidate!r} is iTunes {found}")
+                artist_id = res.get("artistId")
+                if (artist_id is not None and artist_id not in found
+                        and _same_name(candidate, res.get("artistName", ""))):
+                    found.append(artist_id)
+            if found:
+                ids = ", ".join(str(i) for i in found)
+                logger.info(f"Artist {candidate!r} is iTunes {ids}")
                 break
 
         self._remember(self._artist_ids, key, found, _ARTISTS_MAX)
         return found
 
+    async def _from_catalogues(
+        self, artist_ids: List[int], entity: tuple, name: str
+    ) -> Optional[str]:
+        """The record in the catalogue of whichever namesake holds it.
+
+        An exact title in any of them wins over a plausible one in an earlier
+        one, as it does inside one catalogue (`_pick_artwork`): with homonyms, a
+        loose match in the wrong artist's catalogue is exactly the cover to
+        avoid. Each catalogue is read once and cached, so asking all of them
+        before settling costs one lookup per namesake, once.
+        """
+        plausible: Optional[Tuple[str, int]] = None
+        for artist_id in artist_ids:
+            hit = await self._from_catalogue(artist_id, entity, name)
+            if hit is None:
+                continue
+            url, exact = hit
+            if exact:
+                plausible = (url, artist_id)
+                break
+            if plausible is None:
+                plausible = (url, artist_id)
+        if plausible is None:
+            return None
+        url, artist_id = plausible
+        logger.info(f"Cover found for {name!r} ({entity[0]}, artist {artist_id})")
+        return url
+
     async def _from_catalogue(
         self, artist_id: int, entity: tuple, name: str
-    ) -> Optional[str]:
-        """Look one half of an artist's catalogue up and judge the names in it."""
+    ) -> Optional[Tuple[str, bool]]:
+        """Look one half of an artist's catalogue up and judge the names in it.
+
+        The cover and whether its name was the exact one, or None.
+        """
         entity_name, result_key = entity
         cache_key = (artist_id, entity_name)
         if cache_key not in self._catalogues:
@@ -367,10 +415,7 @@ class ArtworkResolver:
         else:
             self._catalogues.move_to_end(cache_key)
 
-        url = self._pick_artwork(self._catalogues[cache_key], name)
-        if url:
-            logger.info(f"Cover found for {name!r} ({entity_name})")
-        return url
+        return self._judge(self._catalogues[cache_key], name)
 
     async def _request(self, url: str, params: Dict[str, str]) -> Dict[str, Any]:
         """One iTunes call, throttled and bounded.
@@ -434,20 +479,28 @@ class ArtworkResolver:
 
     @classmethod
     def _pick_artwork(cls, entries: List[tuple], q_name: str) -> Optional[str]:
-        """First plausible entry's cover URL, upscaled. None if none is.
+        """First plausible entry's cover URL, upscaled. None if none is."""
+        hit = cls._judge(entries, q_name)
+        return hit[0] if hit else None
+
+    @classmethod
+    def _judge(cls, entries: List[tuple], q_name: str) -> Optional[Tuple[str, bool]]:
+        """The best entry's cover URL, upscaled, and whether its name was exact.
 
         An exact name wins over a merely plausible one, whichever comes first in
         the catalogue: a record's own title and its deluxe reissue both pass the
-        gate, and the plain one is the answer.
+        gate, and the plain one is the answer. Whether it was exact is handed
+        back because homonyms are judged against each other the same way
+        (`_from_catalogues`).
         """
         plausible = None
         for candidate, art in entries:
             if not art or not cls._is_plausible(q_name, candidate):
                 continue
             if _same_name(q_name, candidate):
-                return cls._upscale(art)
+                return cls._upscale(art), True
             if plausible is None:
-                plausible = cls._upscale(art)
+                plausible = (cls._upscale(art), False)
         return plausible
 
     @staticmethod
@@ -456,10 +509,11 @@ class ArtworkResolver:
 
         Only the name is judged, because the artist is no longer in question:
         this runs over one artist's own catalogue, reached through an id whose
-        name matched exactly. That is what lets the rule be this loose without
+        name matched exactly (a namesake's catalogue is judged apart, and an
+        exact title in one outranks a plausible one in another). That is what lets the rule be this loose without
         risking a wrong cover — the whole of the old two-sided artist test, and
         the credit-list asymmetry it existed to absorb, is answered upstream by
-        `_artist_id` instead.
+        `_artist_ids_named` instead.
 
         Loose in one direction only, query into candidate: a catalogue routinely
         keeps a featuring credit in the title the sender leaves out

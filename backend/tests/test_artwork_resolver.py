@@ -170,7 +170,7 @@ class TestAccents:
         assert not _same_name("Buddy Greco", "Buddy Holly")
 
     def test_nothing_is_not_a_match(self):
-        """`_artist_id` accepts an id on this, so an empty name matching would
+        """`_artist_ids_named` accepts an id on this, so an empty name matching would
         hand a whole catalogue to whoever came back first."""
         assert not _same_name("", "")
 
@@ -306,7 +306,7 @@ class TestTheArtistLookup:
         session = http([(200, _itunes([_artist_row("Nils Frahm", 42)]))])
         resolver = ArtworkResolver()
 
-        assert await resolver._artist_id("Nils Frahm") == 42
+        assert await resolver._artist_ids_named("Nils Frahm") == [42]
 
         url, params = session.requests[0]
         assert url == "https://itunes.apple.com/search"
@@ -321,13 +321,13 @@ class TestTheArtistLookup:
         ]))])
         resolver = ArtworkResolver()
 
-        assert await resolver._artist_id("Tyler, The Creator") == 2
+        assert await resolver._artist_ids_named("Tyler, The Creator") == [2]
 
     async def test_accents_are_not_a_difference(self, http, no_throttle):
         http([(200, _itunes([_artist_row("Björk", 7)]))])
         resolver = ArtworkResolver()
 
-        assert await resolver._artist_id("Bjork") == 7
+        assert await resolver._artist_ids_named("Bjork") == [7]
 
     async def test_the_lead_credit_is_tried_when_the_whole_string_names_nobody(
         self, http, no_throttle
@@ -341,7 +341,7 @@ class TestTheArtistLookup:
         ])
         resolver = ArtworkResolver()
 
-        assert await resolver._artist_id("Jeune Mort, ISHA") == 99
+        assert await resolver._artist_ids_named("Jeune Mort, ISHA") == [99]
         assert [p["term"] for _, p in session.requests] == [
             "Jeune Mort, ISHA", "Jeune Mort",
         ]
@@ -354,7 +354,7 @@ class TestTheArtistLookup:
         session = http([(200, _itunes([_artist_row("Tyler, The Creator", 2)]))])
         resolver = ArtworkResolver()
 
-        await resolver._artist_id("Tyler, The Creator")
+        await resolver._artist_ids_named("Tyler, The Creator")
 
         assert len(session.requests) == 1
 
@@ -364,7 +364,7 @@ class TestTheArtistLookup:
         http([(200, _itunes([])), (200, _itunes([]))])
         resolver = ArtworkResolver()
 
-        assert await resolver._artist_id("Numéro d'écrou, X") is None
+        assert await resolver._artist_ids_named("Numéro d'écrou, X") == []
 
     async def test_an_artist_is_asked_about_once(self, http, no_throttle):
         """Including when the answer was "nobody": a station or a record playing
@@ -372,10 +372,24 @@ class TestTheArtistLookup:
         session = http([(200, _itunes([])), (200, _itunes([]))])
         resolver = ArtworkResolver()
 
-        assert await resolver._artist_id("Jeune Mort, ISHA") is None
-        assert await resolver._artist_id("Jeune Mort, ISHA") is None
+        assert await resolver._artist_ids_named("Jeune Mort, ISHA") == []
+        assert await resolver._artist_ids_named("Jeune Mort, ISHA") == []
 
         assert len(session.requests) == 2, "the miss was not remembered"
+
+    async def test_every_namesake_is_kept_in_the_search_order(
+        self, http, no_throttle
+    ):
+        """One name can be several artists — `Fatima` is five on the FR store,
+        measured. Keeping the first alone read a hard-rock act's catalogue for
+        a soul record."""
+        http([(200, _itunes([
+            _artist_row("Fatima", 1), _artist_row("Fatima Altieri", 2),
+            _artist_row("Fatima", 3), _artist_row("Fátima", 4),
+        ]))])
+        resolver = ArtworkResolver()
+
+        assert await resolver._artist_ids_named("Fatima") == [1, 3, 4]
 
 
 # === Reading the catalogue ===================================================
@@ -403,8 +417,8 @@ class TestTheCatalogueLookup:
         session = http([(200, _itunes([_album("Spaces"), _album("Solo")]))])
         resolver = ArtworkResolver()
 
-        assert await resolver._from_catalogue(42, _ALBUM_ENTITY, "Spaces")
-        assert await resolver._from_catalogue(42, _ALBUM_ENTITY, "Solo")
+        assert (await resolver._from_catalogue(42, _ALBUM_ENTITY, "Spaces"))[1]
+        assert (await resolver._from_catalogue(42, _ALBUM_ENTITY, "Solo"))[1]
 
         assert len(session.requests) == 1
 
@@ -416,14 +430,15 @@ class TestLookupOrder:
     def _record(resolver, monkeypatch, artist_id=42, album_hit=None, song_hit=None):
         tried = []
 
-        async def _artist_id_(artist):
-            return artist_id
+        async def _artist_ids_named(artist):
+            return [] if artist_id is None else [artist_id]
 
         async def _from_catalogue(aid, entity, name):
             tried.append((entity[0], name))
-            return album_hit if entity[0] == "album" else song_hit
+            hit = album_hit if entity[0] == "album" else song_hit
+            return (hit, True) if hit else None
 
-        monkeypatch.setattr(resolver, "_artist_id", _artist_id_)
+        monkeypatch.setattr(resolver, "_artist_ids_named", _artist_ids_named)
         monkeypatch.setattr(resolver, "_from_catalogue", _from_catalogue)
         return tried
 
@@ -468,6 +483,76 @@ class TestLookupOrder:
             "Numéro d'écrou", "CRYPTO", "Numéro d'écrou"
         ) is None
         assert tried == []
+
+
+class TestNamesakes:
+    """When an exact name is several artists, the record says which one it is.
+
+    Measured 2026-11-29: `Fatima, Floating Points — Mind` (album `Follow You EP
+    (feat. Floating Points)`) went coverless because the first `Fatima` iTunes
+    ranks is a hard-rock act whose catalogue does not hold it.
+    """
+
+    async def test_the_namesake_whose_catalogue_holds_the_record_gives_the_cover(
+        self, http, no_throttle
+    ):
+        session = http([
+            (200, _itunes([])),                                     # nobody is called the whole credit
+            (200, _itunes([_artist_row("Fatima", 1),                # the lead credit is three artists
+                           _artist_row("Fatima Altieri", 2),
+                           _artist_row("Fatima", 3)])),
+            (200, _itunes([_artist_row("Fatima", 1), _album("Phoneline - EP")])),
+            (200, _itunes([_artist_row("Fatima", 3),
+                           _album("Follow You (feat. Floating Points) - EP",
+                                  art="https://soul/100x100bb.jpg")])),
+        ])
+        resolver = ArtworkResolver()
+
+        url = await resolver.resolve(
+            "Fatima, Floating Points", "Mind", "Follow You EP (feat. Floating Points)"
+        )
+
+        assert url == "https://soul/600x600bb.jpg"
+        assert [p["id"] for _, p in session.requests[2:]] == ["1", "3"]
+
+    async def test_an_exact_title_in_a_later_namesake_beats_a_plausible_one(
+        self, http, no_throttle
+    ):
+        """With homonyms, a loose match in the wrong artist's catalogue is the
+        very cover to avoid — so the first namesake does not win on a near
+        title while another holds the exact one."""
+        http([
+            (200, _itunes([_artist_row("Fatima", 1), _artist_row("Fatima", 3)])),
+            (200, _itunes([_album("Spaces Deluxe Edition", art="https://rock/100x100bb.jpg")])),
+            (200, _itunes([_album("Spaces", art="https://soul/100x100bb.jpg")])),
+        ])
+        resolver = ArtworkResolver()
+
+        assert await resolver.resolve("Fatima", "", "Spaces") == "https://soul/600x600bb.jpg"
+
+    async def test_a_plausible_title_is_still_taken_when_no_namesake_has_it_exactly(
+        self, http, no_throttle
+    ):
+        http([
+            (200, _itunes([_artist_row("Fatima", 1), _artist_row("Fatima", 3)])),
+            (200, _itunes([_album("Other")])),
+            (200, _itunes([_album("Spaces (Deluxe)", art="https://soul/100x100bb.jpg")])),
+        ])
+        resolver = ArtworkResolver()
+
+        assert await resolver.resolve("Fatima", "", "Spaces") == "https://soul/600x600bb.jpg"
+
+    async def test_a_name_that_is_one_artist_costs_what_it_always_did(
+        self, http, no_throttle
+    ):
+        session = http([
+            (200, _itunes([_artist_row("Nils Frahm", 42)])),
+            (200, _itunes([_album("Spaces")])),
+        ])
+        resolver = ArtworkResolver()
+
+        assert await resolver.resolve("Nils Frahm", "Says", "Spaces")
+        assert len(session.requests) == 2
 
 
 # === The request itself ======================================================
@@ -825,7 +910,7 @@ class TestTheArtistCachesAreBounded:
         resolver = ArtworkResolver()
 
         for i in range(4):
-            await resolver._artist_id(f"A{i}")
+            await resolver._artist_ids_named(f"A{i}")
 
         assert len(resolver._artist_ids) == 2
         assert "a0" not in resolver._artist_ids
