@@ -7,7 +7,7 @@
      alone when vertical) and moves the value by how far it travels, never to
      where it lands. -->
 <template>
-  <div :class="['slider-container', orientation, { disabled: disabled && !placeholder, placeholder, muted, stepped: isStepped, dragging: isHeld, labeled: hasLabel, glide }]"
+  <div :class="['slider-container', orientation, { disabled: disabled && !placeholder, placeholder, muted, stepped: isStepped, dragging: isHeld, labeled: hasLabel, glide, follow }]"
     :style="{ '--fraction': fraction }">
     <span v-if="hasLabel" class="slider-label text-body-medium">{{ label }}</span>
 
@@ -93,8 +93,13 @@ const props = defineProps({
   ticks: { type: Boolean, default: false },
   // A value set from outside glides to its place instead of jumping: for a
   // value that moves in one go (an EQ preset), never one that streams in (a
-  // volume under the encoder).
+  // volume under the encoder) — that is `follow`.
   glide: { type: Boolean, default: false },
+  // A value that streams in from outside (a level the server echoes every
+  // 50-80 ms, another slider's drag) eases to each new place quickly and
+  // without a spring, each new value taking over from where the knob is
+  // drawn, so a slider moved by something else slides rather than steps.
+  follow: { type: Boolean, default: false },
   // No value to show yet (a record still on its way): the track alone, with no
   // fill, knob, passed stop or figure, so no position is asserted. Inert, but
   // not dimmed like `disabled` — it is the control's shape waiting for a value,
@@ -384,7 +389,8 @@ function handleChange(event) {
    bounce at each stop. A value changed elsewhere is not eased unless the
    caller asks (`glide`): a drag starts from the value, not from where the
    knob is drawn, and a knob still on its way would move off its path — a fair price
-   for a whole curve moving in one go, not for a level the encoder streams.
+   for a whole curve moving in one go. A level that streams in asks for `follow`
+   instead: a 200ms ease, short enough that a press landing mid-way barely moves.
    A press drops --fraction from the list, which cancels a glide in flight. */
 
 .slider-container.stepped.dragging {
@@ -394,6 +400,12 @@ function handleChange(event) {
 /* The base list restated: `transition` replaces it whole. */
 .slider-container.glide:not(.dragging) {
   transition: --slider-accent var(--transition-fast), --fraction var(--transition-spring-soft), --grow var(--transition-spring-light), opacity var(--transition-fast);
+}
+
+/* Short and monotone: a spring restarted by every echo would wobble, and a
+   longer ease would trail the stream. */
+.slider-container.follow:not(.dragging) {
+  transition: --slider-accent var(--transition-fast), --fraction var(--transition-fast), --grow var(--transition-spring-light), opacity var(--transition-fast);
 }
 
 .slider-rail {

@@ -101,6 +101,7 @@
             :disabled="isLoading"
             :muted="client.equalizerMuted"
             unit="dB"
+            follow
             @input="handleVolumeInput"
             @drag-end="handleVolumeRelease"
           />
@@ -186,7 +187,8 @@
               :disabled="isLoading"
               :muted="zoneClient.equalizerMuted"
               unit="dB"
-                @input="(v) => handleClientVolumeInput(zoneClient.mac_id, v)"
+              follow
+              @input="(v) => handleClientVolumeInput(zoneClient.mac_id, v)"
               @drag-end="handleClientVolumeRelease(zoneClient.mac_id)"
             />
           </div>
@@ -269,6 +271,11 @@ const clientLocalVolumes = ref({});
 // stepped one round trip behind the finger. Each input moves them from where
 // the previous one left them, as each send moves them on the server.
 const zonePreview = ref(null);
+// The gesture that moved this row last, 'zone' or 'client': after a member's
+// drag the zone's thumb shows the average the members' thumbs make, computed
+// here at each input, rather than the server's average, which comes back one
+// echo behind and moved the zone's thumb in steps.
+const lastGesture = ref(null);
 
 // Ref for measuring expanded content height
 const expandedContentRef = ref(null);
@@ -356,8 +363,22 @@ const clientSpeakerType = computed(() => {
   return equalizerStore.getClientSpeakerType(props.client.mac_id) || 'bookshelf';
 });
 
+// The zone's average as the members' thumbs show it, while a member's local
+// value (held by a finger, or waiting for its echo) is among them: null else.
+const clientDragAverage = computed(() => {
+  if (!props.isZone || lastGesture.value !== 'client') return null;
+  if (Object.keys(clientLocalVolumes.value).length === 0) return null;
+  const levels = Object.entries(zoneMemberLevels())
+    .map(([macId, serverVolume]) => clientLocalVolumes.value[macId] ?? zonePreview.value?.[macId] ?? serverVolume);
+  if (levels.length === 0) return null;
+  return levels.reduce((sum, db) => sum + db, 0) / levels.length;
+});
+
 // Volume is always in dB (zone average or single client)
 const displayVolume = computed(() => {
+  if (clientDragAverage.value !== null) {
+    return clampToSlider(clientDragAverage.value);
+  }
   if (localDisplayVolume.value !== null) {
     return localDisplayVolume.value;
   }
@@ -469,6 +490,7 @@ watch(() => isOffline.value || isExternalVolume.value, (labelled) => {
 
 function handleVolumeInput(newDisplayVolume) {
   zoneDragging = true;
+  lastGesture.value = 'zone';
   zoneSuperseded = false;
   for (const macId of Object.keys(clientLocalVolumes.value)) {
     if (!clientsDragging.has(macId)) clientsSuperseded.add(macId);
@@ -521,6 +543,7 @@ function handleClientVolumeInput(clientMacId, value) {
   // Update local display volume for smooth UI
   clientsDragging.add(clientMacId);
   clientsSuperseded.delete(clientMacId);
+  lastGesture.value = 'client';
   if (localDisplayVolume.value !== null && !zoneDragging) zoneSuperseded = true;
   clientLocalVolumes.value[clientMacId] = value;
   getClientThrottledFn(clientMacId)(value);
