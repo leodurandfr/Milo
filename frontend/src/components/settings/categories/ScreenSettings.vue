@@ -21,32 +21,6 @@
           @input="handleBrightnessChange" @change="saveBrightness" />
       </SectionCard>
 
-      <!-- UI Scale: the kiosk's device scale factor, applied by a kiosk restart -->
-      <SectionCard :title="t('screenSettings.uiScale')">
-        <SettingItem :label="t('screenSettings.uiScaleLevel')">
-          <ButtonGroup
-            :model-value="config.ui_scale"
-            :options="uiScalePresets"
-            mobile-layout="grid-3"
-            @change="setUiScale"
-          />
-        </SettingItem>
-      </SectionCard>
-
-      <!-- The strip of the panel the enclosure hides: applied live, on the kiosk
-           only, and offered only for a panel whose pitch is known -->
-      <SectionCard v-if="hasPanelPitch" :title="t('screenSettings.edgeInset')">
-        <RangeSlider :label="t('screenSettings.edgeInsetWidth')"
-          v-model="config.edge_inset_mm"
-          :min="0"
-          :max="3"
-          :step="0.25"
-          unit="mm"
-          @input="previewEdgeInset"
-          @change="saveEdgeInset"
-        />
-      </SectionCard>
-
       <!-- Warm color filter (Night Shift-like) -->
       <ToggleSection
         :title="t('screenSettings.colorFilter')"
@@ -63,6 +37,18 @@
           @change="saveColorFilterWarmth"
         />
       </ToggleSection>
+
+      <!-- UI Scale: the kiosk's device scale factor, applied by a kiosk restart -->
+      <SectionCard :title="t('screenSettings.uiScale')">
+        <SettingItem :label="t('screenSettings.uiScaleLevel')">
+          <ButtonGroup
+            :model-value="config.ui_scale"
+            :options="uiScalePresets"
+            mobile-layout="grid-3"
+            @change="setUiScale"
+          />
+        </SettingItem>
+      </SectionCard>
 
       <!-- Automatic full-screen player -->
       <ToggleSection
@@ -90,6 +76,20 @@
           @change="setScreenTimeout"
         />
       </ToggleSection>
+
+      <!-- The strip of the panel the enclosure hides: applied live, on the kiosk
+           only, and offered only for a panel whose pitch is known -->
+      <SectionCard v-if="hasPanelPitch" :title="t('screenSettings.edgeInset')">
+        <RangeSlider :label="t('screenSettings.edgeInsetWidth')"
+          v-model="config.edge_inset_mm"
+          :min="0"
+          :max="3"
+          :step="0.25"
+          unit="mm"
+          @input="previewEdgeInset"
+          @change="saveEdgeInset"
+        />
+      </SectionCard>
     </template>
 
     <SettingsRefusal :detail="refusal" />

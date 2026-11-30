@@ -40,6 +40,7 @@
     "languageRegion": "语言与地区",
     "language": "语言",
     "advanced": "高级设置",
+    "maintenance": "维护",
     "dock": "Dock",
     "volume": "音量",
     "screen": "显示",
@@ -1022,14 +1023,10 @@
       "mismatch": "两次输入的密码不一致。",
       "tooShort": "密码至少需要 {n} 个字符。"
     },
-    "troubleshooting": {
-      "title": "故障排除"
-    },
     "diagnostic": {
-      "title": "诊断",
-      "description": "一份关于您的 Milō 的文本报告（版本、音频通路、音箱、近期错误），出现问题时可发送。",
-      "generate": "生成报告",
-      "generating": "正在生成…",
+      "title": "诊断报告",
+      "description": "您的 Milō 的文本摘要，出现问题时可发送。",
+      "generate": "生成",
       "download": "下载",
       "copy": "复制",
       "copied": "已复制",
@@ -1040,10 +1037,10 @@
     },
     "logs": {
       "title": "日志",
-      "description": "Milō 及其音箱最近记录的内容，已分组并可搜索。网络、共享和音箱名称均已替换，因此该页面可以分享。",
-      "open": "打开日志",
-      "retention": "系统日志保留时长",
-      "retentionDescription": "系统日志在 SD 卡上保留这么长时间。时间越长，日志可追溯得越远，占用卡上的空间也越多。"
+      "description": "Milō 及其音箱的近期事件。名称已隐藏，因此该页面可以分享。",
+      "open": "打开",
+      "retention": "保留时长",
+      "retentionDescription": "时间越长，可追溯得越远，占用 SD 卡的空间也越多。"
     },
     "reset": {
       "title": "重置配置",

@@ -40,6 +40,7 @@
     "languageRegion": "Sprache und Region",
     "language": "Sprache",
     "advanced": "Erweiterte Einstellungen",
+    "maintenance": "Wartung",
     "dock": "Dock",
     "volume": "Lautstärke",
     "screen": "Anzeige",
@@ -1022,14 +1023,10 @@
       "mismatch": "Die beiden Passwörter stimmen nicht überein.",
       "tooShort": "Das Passwort muss mindestens {n} Zeichen lang sein."
     },
-    "troubleshooting": {
-      "title": "Fehlerbehebung"
-    },
     "diagnostic": {
-      "title": "Diagnose",
-      "description": "Ein Textbericht über Ihr Milō (Version, Audiopfad, Lautsprecher, jüngste Fehler), zum Senden, falls etwas nicht stimmt.",
-      "generate": "Bericht erstellen",
-      "generating": "Wird erstellt…",
+      "title": "Diagnosebericht",
+      "description": "Eine Textzusammenfassung Ihres Milō, zum Senden, falls etwas nicht stimmt.",
+      "generate": "Erstellen",
       "download": "Herunterladen",
       "copy": "Kopieren",
       "copied": "Kopiert",
@@ -1040,10 +1037,10 @@
     },
     "logs": {
       "title": "Protokolle",
-      "description": "Was Milō und seine Lautsprecher zuletzt aufgezeichnet haben, gruppiert und durchsuchbar. Netzwerk-, Freigabe- und Lautsprechernamen werden ersetzt, daher kann die Seite geteilt werden.",
-      "open": "Protokolle öffnen",
-      "retention": "Aufbewahrung des Systemjournals",
-      "retentionDescription": "Das Systemjournal bleibt so lange auf der SD-Karte. Ein längerer Zeitraum lässt die Protokolle weiter zurückreichen und belegt mehr Platz auf der Karte."
+      "description": "Aktuelle Ereignisse von Milō und seinen Lautsprechern. Namen werden ausgeblendet, daher kann die Seite geteilt werden.",
+      "open": "Öffnen",
+      "retention": "Aufbewahrung",
+      "retentionDescription": "Ein längerer Zeitraum reicht weiter zurück und belegt mehr Platz auf der SD-Karte."
     },
     "reset": {
       "title": "Konfiguration zurücksetzen",

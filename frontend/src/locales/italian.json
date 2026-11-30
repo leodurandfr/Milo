@@ -40,6 +40,7 @@
     "languageRegion": "Lingua e regione",
     "language": "Lingua",
     "advanced": "Impostazioni avanzate",
+    "maintenance": "Manutenzione",
     "dock": "Dock",
     "volume": "Volume",
     "screen": "Schermo",
@@ -1022,14 +1023,10 @@
       "mismatch": "Le due password non coincidono.",
       "tooShort": "La password deve contenere almeno {n} caratteri."
     },
-    "troubleshooting": {
-      "title": "Risoluzione dei problemi"
-    },
     "diagnostic": {
-      "title": "Diagnostica",
-      "description": "Un rapporto testuale sul suo Milō (versione, percorso audio, altoparlanti, errori recenti), da inviare in caso di problemi.",
-      "generate": "Genera un rapporto",
-      "generating": "Generazione…",
+      "title": "Rapporto di diagnostica",
+      "description": "Un riepilogo testuale del suo Milō, da inviare in caso di problemi.",
+      "generate": "Genera",
       "download": "Scarica",
       "copy": "Copia",
       "copied": "Copiato",
@@ -1040,10 +1037,10 @@
     },
     "logs": {
       "title": "Log",
-      "description": "Ciò che Milō e i suoi altoparlanti hanno registrato di recente, raggruppato e ricercabile. I nomi di rete, di condivisione e di altoparlante sono sostituiti, quindi la pagina può essere condivisa.",
-      "open": "Apri i log",
-      "retention": "Conservazione del journal di sistema",
-      "retentionDescription": "Il journal di sistema resta sulla scheda SD per questo periodo. Un periodo più lungo permette ai log di risalire più indietro e occupa più spazio sulla scheda."
+      "description": "Eventi recenti di Milō e dei suoi altoparlanti. I nomi sono mascherati, quindi la pagina può essere condivisa.",
+      "open": "Apri",
+      "retention": "Conservazione",
+      "retentionDescription": "Un periodo più lungo risale più indietro e occupa più spazio sulla scheda SD."
     },
     "reset": {
       "title": "Reimposta la configurazione",

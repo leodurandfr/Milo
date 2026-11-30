@@ -1,18 +1,18 @@
 <!-- frontend/src/components/settings/categories/SystemSettings.vue -->
 <!-- The unit itself: what it is, the language and timezone it was set up
      with, then two rows down to what is set at install or reached for when
-     something goes wrong — the hardware, and the advanced settings (SSH,
-     troubleshooting, reset). -->
+     something goes wrong, under one Advanced settings card — the hardware, and
+     maintenance (SSH, logs, diagnostic report, reset). -->
 <template>
   <SectionStack>
     <SystemInfoSection />
 
     <LanguageRegionSection />
 
-    <SectionCard>
+    <SectionCard :title="t('settings.advanced')">
       <div class="system-rows">
         <ListItemButton :title="t('settings.hardware')" action="caret" @click="$emit('open-hardware')" />
-        <ListItemButton :title="t('settings.advanced')" action="caret" @click="$emit('open-advanced')" />
+        <ListItemButton :title="t('settings.maintenance')" action="caret" @click="$emit('open-advanced')" />
       </div>
     </SectionCard>
   </SectionStack>

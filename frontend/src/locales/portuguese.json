@@ -40,6 +40,7 @@
     "languageRegion": "Idioma e região",
     "language": "Idioma",
     "advanced": "Definições avançadas",
+    "maintenance": "Manutenção",
     "dock": "Dock",
     "volume": "Volume",
     "screen": "Ecrã",
@@ -1022,14 +1023,10 @@
       "mismatch": "As duas palavras-passe não coincidem.",
       "tooShort": "A palavra-passe deve ter pelo menos {n} caracteres."
     },
-    "troubleshooting": {
-      "title": "Resolução de problemas"
-    },
     "diagnostic": {
-      "title": "Diagnóstico",
-      "description": "Um relatório de texto sobre o seu Milō (versão, caminho de áudio, colunas, erros recentes), para enviar se algo não estiver bem.",
-      "generate": "Gerar um relatório",
-      "generating": "A gerar…",
+      "title": "Relatório de diagnóstico",
+      "description": "Um resumo em texto do seu Milō, para enviar se algo não estiver bem.",
+      "generate": "Gerar",
       "download": "Transferir",
       "copy": "Copiar",
       "copied": "Copiado",
@@ -1040,10 +1037,10 @@
     },
     "logs": {
       "title": "Registos",
-      "description": "O que o Milō e as suas colunas registaram recentemente, agrupado e pesquisável. Os nomes de rede, de partilha e de coluna são substituídos, pelo que a página pode ser partilhada.",
-      "open": "Abrir os registos",
-      "retention": "Conservação do registo do sistema",
-      "retentionDescription": "O registo do sistema permanece no cartão SD durante este período. Um período mais longo permite que os registos recuem mais no tempo e ocupa mais espaço no cartão."
+      "description": "Eventos recentes do Milō e das suas colunas. Os nomes são ocultados, pelo que a página pode ser partilhada.",
+      "open": "Abrir",
+      "retention": "Conservação",
+      "retentionDescription": "Um período mais longo recua mais no tempo e ocupa mais espaço no cartão SD."
     },
     "reset": {
       "title": "Repor a configuração",

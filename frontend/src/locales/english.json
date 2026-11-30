@@ -40,6 +40,7 @@
     "languageRegion": "Language and region",
     "language": "Language",
     "advanced": "Advanced settings",
+    "maintenance": "Maintenance",
     "dock": "Dock",
     "volume": "Volume",
     "screen": "Display",
@@ -1022,14 +1023,10 @@
       "mismatch": "The two passwords do not match.",
       "tooShort": "The password must be at least {n} characters."
     },
-    "troubleshooting": {
-      "title": "Troubleshooting"
-    },
     "diagnostic": {
-      "title": "Diagnostic",
-      "description": "A text report about your Milō (version, audio path, speakers, recent errors), to send if something goes wrong.",
-      "generate": "Generate a report",
-      "generating": "Generating…",
+      "title": "Diagnostic report",
+      "description": "A text summary of your Milō, to send if something goes wrong.",
+      "generate": "Generate",
       "download": "Download",
       "copy": "Copy",
       "copied": "Copied",
@@ -1040,10 +1037,10 @@
     },
     "logs": {
       "title": "Logs",
-      "description": "What Milō and its speakers recorded recently, grouped and searchable. Network, share and speaker names are replaced, so the page can be shared.",
-      "open": "Open the logs",
-      "retention": "Journal kept for",
-      "retentionDescription": "The system journal stays on the SD card for this long. A longer period lets the logs reach further back and takes more room on the card."
+      "description": "Recent events from Milō and its speakers. Names are masked, so the page can be shared.",
+      "open": "Open",
+      "retention": "Keep for",
+      "retentionDescription": "A longer period reaches further back and uses more space on the SD card."
     },
     "reset": {
       "title": "Reset configuration",

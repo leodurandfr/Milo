@@ -1,10 +1,11 @@
 <!-- frontend/src/components/settings/categories/SystemAdvancedSettings.vue -->
-<!-- Settings › System › Advanced: what is reached for at install or when
+<!-- Settings › System › Maintenance: what is reached for at install or when
      something goes wrong, kept one level below System so it does not sit in
      everyday view. How to reach the unit (SSH, with the account password one
      level down; SSH stays closed on the factory password), how to see what
-     went wrong (the logs page, a page of its own at /logs, how long the
-     journal it reads is kept, and the report to send), and the reset last. -->
+     went wrong (the logs page, a page of its own at /logs, with how long the
+     journal it reads is kept; then the report to send), and the reset last.
+     Each card's one action sits beside its title. -->
 <template>
   <SectionStack>
     <SshSection :state="ssh" host="milo.local" user="milo" :busy="sshBusy" :error="sshError"
@@ -13,34 +14,39 @@
       :factory-password-notice="t('system.ssh.factoryPassword')"
       @toggle="handleSshToggle" @open-password="$emit('open-password')" />
 
-    <!-- Troubleshooting: the logs read on the page, then the same read as a
-         report to send. The logs page drops the app's chrome, so this modal
-         closes as it opens. -->
-    <SectionCard :title="t('system.troubleshooting.title')">
-      <div class="troubleshooting-item">
-        <span class="text-body-medium">{{ t('system.logs.title') }}</span>
-        <p class="text-body-small troubleshooting-item__description">{{ t('system.logs.description') }}</p>
-        <Button variant="control" @click="router.push({ name: 'logs' })">
-          {{ t('system.logs.open') }}
-        </Button>
-      </div>
+    <!-- The logs page drops the app's chrome, so this modal closes as it
+         opens. The retention bounds the periods that page offers, and is
+         applied by the server before it is stored. -->
+    <SectionCard :description="t('system.logs.description')">
+      <template #header>
+        <SectionHeader :title="t('system.logs.title')">
+          <template #actions>
+            <Button size="small" variant="tinted" @click="router.push({ name: 'logs' })">
+              {{ t('system.logs.open') }}
+            </Button>
+          </template>
+        </SectionHeader>
+      </template>
 
-      <!-- How long the server keeps its journal, which bounds the periods the
-           logs page offers. Applied by the server before it is stored. -->
       <SettingItem :label="t('system.logs.retention')" :hint="t('system.logs.retentionDescription')">
         <ButtonGroup :model-value="settingsStore.logRetention.log_retention_days"
           :options="retentionOptions" @change="setRetention" />
       </SettingItem>
       <SettingsRefusal :detail="refusal" />
+    </SectionCard>
 
-      <div class="troubleshooting-item">
-        <span class="text-body-medium">{{ t('system.diagnostic.title') }}</span>
-        <p class="text-body-small troubleshooting-item__description">{{ t('system.diagnostic.description') }}</p>
-        <Button variant="brand" :loading="generating" :disabled="generating"
-          @click="generateReport">
-          {{ generating ? t('system.diagnostic.generating') : t('system.diagnostic.generate') }}
-        </Button>
-      </div>
+    <!-- The same read as the logs page, as a report to send. -->
+    <SectionCard :description="t('system.diagnostic.description')">
+      <template #header>
+        <SectionHeader :title="t('system.diagnostic.title')">
+          <template #actions>
+            <Button size="small" variant="tinted" :loading="generating" :disabled="generating"
+              @click="generateReport">
+              {{ t('system.diagnostic.generate') }}
+            </Button>
+          </template>
+        </SectionHeader>
+      </template>
 
       <NoticeBox v-if="diagnosticError !== null" :detail="diagnosticError">{{ t('settings.actionFailed') }}</NoticeBox>
 
@@ -104,6 +110,7 @@ import SettingItem from '@/components/settings/SettingItem.vue';
 import SettingsRefusal from '@/components/settings/SettingsRefusal.vue';
 import SectionStack from '@/components/ui/SectionStack.vue';
 import SectionCard from '@/components/ui/SectionCard.vue';
+import SectionHeader from '@/components/ui/SectionHeader.vue';
 import NoticeBox from '@/components/ui/NoticeBox.vue';
 import Button from '@/components/ui/Button.vue';
 import SshSection from '@/components/settings/categories/SshSection.vue';
@@ -223,18 +230,6 @@ onMounted(systemStore.loadSsh);
 </script>
 
 <style scoped>
-.troubleshooting-item {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--space-02);
-}
-
-.troubleshooting-item__description {
-  margin: 0;
-  color: var(--color-text-secondary);
-}
-
 .diagnostic-actions {
   display: flex;
   gap: var(--space-03);

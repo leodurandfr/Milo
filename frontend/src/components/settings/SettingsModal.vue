@@ -399,7 +399,7 @@ const headerTitle = computed(() => {
     'home': t('settings.title'),
     'dock-volume': t('settings.volume'),
     'hardware': t('settings.hardware'),
-    'system-advanced': t('settings.advanced'),
+    'system-advanced': t('settings.maintenance'),
     'bt-remote': t('settings.btRemote'),
     'ir-remote': t('settings.irRemote'),
     'multiroom-zone-edit': zoneGroupId.value

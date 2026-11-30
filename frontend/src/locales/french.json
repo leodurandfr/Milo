@@ -40,6 +40,7 @@
     "languageRegion": "Langue et région",
     "language": "Langue",
     "advanced": "Paramètres avancés",
+    "maintenance": "Maintenance",
     "dock": "Dock",
     "volume": "Volume",
     "screen": "Affichage",
@@ -1022,14 +1023,10 @@
       "mismatch": "Les deux mots de passe ne correspondent pas.",
       "tooShort": "Le mot de passe doit contenir au moins {n} caractères."
     },
-    "troubleshooting": {
-      "title": "Dépannage"
-    },
     "diagnostic": {
-      "title": "Diagnostic",
-      "description": "Un rapport texte sur votre Milō (version, chemin audio, enceintes, erreurs récentes), à envoyer en cas de problème.",
-      "generate": "Générer un rapport",
-      "generating": "Génération…",
+      "title": "Rapport de diagnostic",
+      "description": "Un résumé texte de votre Milō, à envoyer en cas de problème.",
+      "generate": "Générer",
       "download": "Télécharger",
       "copy": "Copier",
       "copied": "Copié",
@@ -1040,10 +1037,10 @@
     },
     "logs": {
       "title": "Journaux",
-      "description": "Ce que Milō et ses enceintes ont enregistré récemment, regroupé et consultable. Les noms de réseau, de partage et d'enceinte sont remplacés : la page peut être partagée.",
-      "open": "Ouvrir les journaux",
-      "retention": "Durée de conservation du journal",
-      "retentionDescription": "Le journal système reste sur la carte SD pendant cette durée. Une durée plus longue permet aux journaux de remonter plus loin et occupe plus de place sur la carte."
+      "description": "Événements récents de Milō et de ses enceintes. Les noms sont masqués : la page peut être partagée.",
+      "open": "Ouvrir",
+      "retention": "Conservation",
+      "retentionDescription": "Une durée plus longue remonte plus loin et occupe plus de place sur la carte SD."
     },
     "reset": {
       "title": "Réinitialiser la configuration",

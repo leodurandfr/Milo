@@ -40,6 +40,7 @@
     "languageRegion": "Idioma y región",
     "language": "Idioma",
     "advanced": "Ajustes avanzados",
+    "maintenance": "Mantenimiento",
     "dock": "Dock",
     "volume": "Volumen",
     "screen": "Pantalla",
@@ -1022,14 +1023,10 @@
       "mismatch": "Las dos contraseñas no coinciden.",
       "tooShort": "La contraseña debe tener al menos {n} caracteres."
     },
-    "troubleshooting": {
-      "title": "Solución de problemas"
-    },
     "diagnostic": {
-      "title": "Diagnóstico",
-      "description": "Un informe de texto sobre su Milō (versión, ruta de audio, altavoces, errores recientes), para enviar si algo no funciona.",
-      "generate": "Generar un informe",
-      "generating": "Generando…",
+      "title": "Informe de diagnóstico",
+      "description": "Un resumen en texto de su Milō, para enviar si algo no funciona.",
+      "generate": "Generar",
       "download": "Descargar",
       "copy": "Copiar",
       "copied": "Copiado",
@@ -1040,10 +1037,10 @@
     },
     "logs": {
       "title": "Registros",
-      "description": "Lo que Milō y sus altavoces han registrado recientemente, agrupado y con búsqueda. Los nombres de red, de recurso compartido y de altavoz se sustituyen, así que la página puede compartirse.",
-      "open": "Abrir los registros",
-      "retention": "Conservación del registro del sistema",
-      "retentionDescription": "El registro del sistema se conserva en la tarjeta SD durante este tiempo. Un periodo más largo permite que los registros lleguen más atrás y ocupa más espacio en la tarjeta."
+      "description": "Eventos recientes de Milō y sus altavoces. Los nombres se ocultan, así que la página puede compartirse.",
+      "open": "Abrir",
+      "retention": "Conservación",
+      "retentionDescription": "Un periodo más largo llega más atrás y ocupa más espacio en la tarjeta SD."
     },
     "reset": {
       "title": "Restablecer la configuración",
