@@ -212,9 +212,9 @@ CASES = [
     ),
     (
         # No source field on purpose — origin falls back to the category
-        ScreenSleepChanged(sleeping=True),
+        ScreenSleepChanged(sleeping=True, fade_ms=2450),
         {"category": "settings", "type": "screen_sleep_changed", "origin": "settings",
-         "data": {"sleeping": True}},
+         "data": {"sleeping": True, "fade_ms": 2450}},
     ),
 ]
 

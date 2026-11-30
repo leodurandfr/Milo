@@ -178,6 +178,9 @@ export const useSettingsStore = defineStore('settings', () => {
 
   // === SCREEN ===
   const isScreenSleeping = ref(false);
+  // How long the panel takes to go dark from the last sleep announced — the
+  // veil fades in over it. 0 for a snapshot: the panel is dark already.
+  const screenSleepFadeMs = ref(0);
 
   const screenTimeout = ref({
     screen_timeout_enabled: true,
@@ -552,7 +555,8 @@ export const useSettingsStore = defineStore('settings', () => {
    * The one writer of the wake shield's state. Only the kiosk sits in front of
    * the panel, so only the kiosk raises it; lowering it is always accepted.
    */
-  function updateScreenSleeping(sleeping) {
+  function updateScreenSleeping(sleeping, fadeMs = 0) {
+    screenSleepFadeMs.value = fadeMs;
     isScreenSleeping.value = Boolean(sleeping) && isKiosk();
   }
 
@@ -692,6 +696,7 @@ export const useSettingsStore = defineStore('settings', () => {
     btRemote,
     irRemote,
     isScreenSleeping,
+    screenSleepFadeMs,
     screenTimeout,
     screenBrightness,
     screenAutoPlayer,

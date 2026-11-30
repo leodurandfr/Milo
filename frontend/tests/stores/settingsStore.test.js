@@ -83,7 +83,7 @@ describe('settingsStore — the screen sleep snapshot', () => {
 
 /**
  * The delta itself: `screen_sleep_changed` reaches every browser, and the shield
- * (App.vue `.sleep-shield`, fixed and transparent over the whole page) is drawn
+ * (App.vue `.sleep-shield`, a black veil fixed over the whole page) is drawn
  * whenever the store says the screen sleeps — this gate is the only thing
  * keeping it off a remote browser. If the store took the delta there, a Mac or
  * a phone would swallow its first click after every sleep of the Pi's panel.
@@ -107,6 +107,20 @@ describe('settingsStore — the screen sleep delta', () => {
   it('screen_sleep_changed raises the shield on the kiosk', () => {
     store.updateScreenSleeping(true);
     expect(store.isScreenSleeping).toBe(true);
+  });
+
+  it('the veil fades in over the time the delta gives, and a snapshot shows it at once', async () => {
+    // The delta comes as the backlight starts dimming: a veil drawn at once
+    // would black the panel out ahead of it. A snapshot is read once the
+    // panel is dark (a page loaded, a resync): a fade then would show the
+    // UI under the shield for seconds.
+    store.updateScreenSleeping(true, 2450);
+    expect(store.screenSleepFadeMs).toBe(2450);
+
+    serve(ok({ status: 'success', sleeping: true }));
+    await store.resync();
+    expect(store.isScreenSleeping).toBe(true);
+    expect(store.screenSleepFadeMs).toBe(0);
   });
 
   it('a remote browser still drops a stale shield', () => {

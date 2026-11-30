@@ -23,7 +23,7 @@ from backend.core.models.ws_events import ScreenSleepChanged
 from backend.core.settings import SettingsService
 from backend.core.state import SystemAudioState
 from backend.config.constants import VALID_LANGUAGES
-from backend.hardware.screen import KIOSK_ACCEPT_LANGS, ScreenController
+from backend.hardware.screen import KIOSK_ACCEPT_LANGS, ScreenController, fade_schedule
 
 
 def _make_proc(returncode=0, stderr=b""):
@@ -166,7 +166,8 @@ class TestSleepStateFollowsThePanel:
         controller.screen_on = True
         with patch("asyncio.create_subprocess_shell", return_value=_make_proc()):
             await controller.force_sleep()
-        broadcasts.assert_awaited_once_with(True)
+        broadcasts.assert_awaited_once()
+        assert broadcasts.await_args.args[0] is True
 
     async def test_an_already_dark_panel_is_not_told_to_sleep_again(
         self, controller, broadcasts
@@ -288,6 +289,149 @@ class TestSleepStateFollowsThePanel:
         with patch("asyncio.create_subprocess_shell", return_value=_make_proc(returncode=1)):
             await controller._screen_cmd(controller.screen_off_cmd)
         assert controller.sleeping is False
+
+
+class TestTheFadeCurve:
+    """`fade_schedule`, the writes a fade to sleep makes."""
+
+    @pytest.mark.parametrize("start", [255, 25, 10, 1])
+    def test_it_falls_strictly_to_dark_at_the_end(self, start):
+        """A level written twice is a wasted shell (a USB HID report on the 7");
+        a level going back up is a flicker; a fade that ends anywhere but 0 at
+        its duration leaves the panel lit or the veil out of step."""
+        schedule = fade_schedule(start, 2.5)
+        times = [at for at, _ in schedule]
+        levels = [level for _, level in schedule]
+
+        assert len(schedule) >= 1
+        assert schedule[-1] == (2.5, 0)
+        assert times == sorted(times) and len(set(times)) == len(times)
+        assert all(a > b for a, b in zip([start] + levels, levels))
+
+    def test_the_light_holds_then_accelerates_into_dark(self):
+        """An exit eases in: most of the fall is in the second half. A fade
+        that drops early reads as slow, a dim lingering at the end."""
+        schedule = fade_schedule(255, 1.8)
+        halfway = next(level for at, level in schedule if at >= 0.9)
+        assert 255 - halfway < halfway, "more than half the light went in the first half"
+
+    def test_a_panel_with_few_levels_gets_fewer_steps(self):
+        """The 7" panel has 11 levels, each write a process and a HID report."""
+        assert len(fade_schedule(10, 2.5)) <= 11
+        assert len(fade_schedule(255, 2.5)) > 11
+
+
+class TestTheFadeToSleep:
+    """The panel dims to dark over a few seconds instead of cutting out, and
+    anything that wakes it during the fade wins."""
+
+    @staticmethod
+    def _written(shell):
+        return [call.args[0] for call in shell.call_args_list]
+
+    def _announced(self, controller):
+        return [
+            (call.args[0].sleeping, call.args[0].fade_ms)
+            for call in controller.state_machine.broadcast.await_args_list
+        ]
+
+    async def test_it_dims_step_by_step_and_announces_the_sleep_once(self, controller):
+        """The kiosk fades its black veil over `fade_ms`: announced at the end,
+        the veil would pop in over a panel already dark."""
+        controller.screen_on = True
+        with patch("asyncio.create_subprocess_shell", return_value=_make_proc()) as shell, \
+                patch("asyncio.sleep", new=AsyncMock()):
+            assert await controller._fade_to_sleep(2.5) is True
+
+        written = self._written(shell)
+        levels = [int(re.search(r"-b (\d+)", cmd).group(1)) for cmd in written]
+        assert len(written) > 2
+        assert written[-1] == controller.screen_off_cmd
+        assert levels == sorted(levels, reverse=True)
+        [(sleeping, fade_ms)] = self._announced(controller)
+        assert sleeping is True and fade_ms == 2500
+        assert controller.sleeping is True
+
+    async def test_the_ui_reads_asleep_while_the_announced_fade_runs(self, controller):
+        """A kiosk resyncing mid-fade reads `GET /screen-sleep`: it must raise
+        the shield the delta already raised."""
+        controller.screen_on = True
+        seen = []
+
+        async def look(_delay):
+            seen.append(controller.sleeping)
+
+        with patch("asyncio.create_subprocess_shell", return_value=_make_proc()), \
+                patch("asyncio.sleep", new=AsyncMock(side_effect=look)):
+            await controller._fade_to_sleep(2.5)
+
+        assert seen[0] is False, "nothing was announced before the first step"
+        assert all(seen[1:])
+
+    async def test_a_touch_during_the_fade_lights_the_panel_back(self, controller):
+        """The touch's write must be the last one: a fade step landing after it
+        would leave the panel dim (or dark) under an awake UI."""
+        controller.screen_on = True
+        steps = []
+
+        async def touched_midway(_delay):
+            steps.append(_delay)
+            if len(steps) == 4:
+                await controller.on_touch_detected()
+
+        with patch("asyncio.create_subprocess_shell", return_value=_make_proc()) as shell, \
+                patch("asyncio.sleep", new=AsyncMock(side_effect=touched_midway)):
+            assert await controller._fade_to_sleep(2.5) is False
+
+        assert self._written(shell)[-1] == controller.screen_on_cmd
+        assert [sleeping for sleeping, _ in self._announced(controller)] == [True, False]
+        assert controller.sleeping is False
+
+    async def test_a_touch_during_the_first_write_announces_no_sleep(self, controller):
+        """The first step's write is the one that announces the sleep. A wake
+        arriving while it runs writes after it, and finds nothing announced to
+        take back — so the fade must not announce after the wake looked."""
+        controller.screen_on = True
+        real_sleep = asyncio.sleep
+        touches = []
+
+        async def first_write():
+            if not touches:
+                touches.append(asyncio.ensure_future(controller.on_touch_detected()))
+                await real_sleep(0)
+            return (b"", b"")
+
+        proc = _make_proc()
+        proc.communicate = AsyncMock(side_effect=first_write)
+        with patch("asyncio.create_subprocess_shell", return_value=proc) as shell, \
+                patch("asyncio.sleep", new=AsyncMock()):
+            assert await controller._fade_to_sleep(2.5) is False
+            await touches[0]
+
+        assert self._written(shell)[-1] == controller.screen_on_cmd
+        assert self._announced(controller) == []
+        assert controller.sleeping is False
+
+    async def test_a_step_the_panel_refuses_takes_the_sleep_back(self, controller):
+        """The panel stops wherever it was, lit: the kiosk must drop its veil."""
+        controller.screen_on = True
+        procs = [_make_proc(), _make_proc(), _make_proc(returncode=1)]
+
+        with patch("asyncio.create_subprocess_shell", side_effect=procs), \
+                patch("asyncio.sleep", new=AsyncMock()):
+            assert await controller._fade_to_sleep(2.5) is False
+
+        assert [sleeping for sleeping, _ in self._announced(controller)] == [True, False]
+        assert controller.sleeping is False
+
+    async def test_the_remote_does_not_start_a_second_fade(self, controller):
+        """MENU held during the inactivity fade: two fades would interleave
+        their writes."""
+        controller.screen_on = True
+        controller._fading = True
+        with patch("asyncio.create_subprocess_shell", return_value=_make_proc()) as shell:
+            await controller.force_sleep()
+        shell.assert_not_called()
 
 
 class TestInitializeReportsThePanel:
@@ -507,7 +651,8 @@ class TestTheInactivityTimeoutItself:
 
         await self._one_pass(controller)
 
-        controller._broadcast_sleep_state.assert_awaited_once_with(True)
+        controller._broadcast_sleep_state.assert_awaited_once()
+        assert controller._broadcast_sleep_state.await_args.args[0] is True
 
     async def test_an_already_dark_screen_is_not_blanked_again(self, controller):
         """Rewriting the off command every second would spawn a shell per tick

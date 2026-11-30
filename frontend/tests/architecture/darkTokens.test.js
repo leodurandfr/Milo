@@ -36,7 +36,8 @@ const THEMABLE = /^--(?:color|gradient|stroke)-/;
 /**
  * Themable by name, theme-neutral on purpose. The brand and the status colors
  * mean the same thing in both themes; glass is tinted by what is behind it;
- * a contrast surface is dark in both themes, so what is drawn on it is too;
+ * a contrast surface is dark in both themes, so what is drawn on it is too
+ * (and the sleeping panel's black, which is the absence of any theme);
  * and artwork does not change with the theme, so neither does what is drawn
  * over it.
  */
@@ -45,7 +46,7 @@ const NEUTRAL = [
   '--color-success', '--color-warning', '--color-error',
   '--color-success-subtle', '--color-warning-subtle', '--color-error-subtle',
   '--color-glass', '--color-glass-strong',
-  '--color-contrast', '--color-contrast-80',
+  '--color-contrast', '--color-contrast-80', '--color-panel-off',
   '--color-glint', '--color-text-on-contrast', '--color-text-on-contrast-secondary',
   '--color-image-veil', '--color-image-scrim',
   '--color-backdrop', '--color-backdrop-veil',

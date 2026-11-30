@@ -69,16 +69,22 @@
       </filter>
     </svg>
 
-    <!-- Sleep shield: intercepts touch when screen is off to prevent accidental UI interaction -->
-    <div
-      v-if="settingsStore.isScreenSleeping && settingsStore.setupCompleted !== false"
-      class="sleep-shield"
-      @touchstart.stop.prevent="handleScreenWake"
-      @touchend.stop.prevent
-      @pointerdown.stop.prevent="handleScreenWake"
-      @pointerup.stop.prevent
-      @click.stop.prevent
-    />
+    <!-- Sleep shield: intercepts touch when screen is off to prevent accidental UI
+         interaction, and paints the panel black — with the backlight at 0 an LCD
+         still shows its image under room light. It fades in while the backlight
+         fades out, and goes at once on a wake. -->
+    <Transition name="sleep-fade">
+      <div
+        v-if="settingsStore.isScreenSleeping && settingsStore.setupCompleted !== false"
+        class="sleep-shield"
+        :style="{ '--sleep-fade-duration': `${settingsStore.screenSleepFadeMs}ms` }"
+        @touchstart.stop.prevent="handleScreenWake"
+        @touchend.stop.prevent
+        @pointerdown.stop.prevent="handleScreenWake"
+        @pointerup.stop.prevent
+        @click.stop.prevent
+      />
+    </Transition>
 
   </div>
 </template>
@@ -924,7 +930,7 @@ onMounted(async () => {
     }),
     on('settings', 'screen_sleep_changed', (event) => {
       if (event.data?.sleeping !== undefined) {
-        settingsStore.updateScreenSleeping(event.data.sleeping);
+        settingsStore.updateScreenSleeping(event.data.sleeping, event.data.fade_ms);
         if (!event.data.sleeping) wakeInProgress = false;
       }
     }),
@@ -1067,6 +1073,18 @@ html.screen-color {
   touch-action: none;
   -webkit-tap-highlight-color: transparent;
   cursor: default;
+  background: var(--color-panel-off);
+}
+
+/* The ease-in cubic the backlight dims along (FADE_EASE_POWER in
+   hardware/screen.py): the veil holds, then closes the pixels as the panel
+   reaches dark. */
+.sleep-fade-enter-active {
+  transition: opacity var(--sleep-fade-duration) cubic-bezier(0.32, 0, 0.67, 0);
+}
+
+.sleep-fade-enter-from {
+  opacity: 0;
 }
 
 </style>

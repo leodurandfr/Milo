@@ -21,6 +21,44 @@ KIOSK_UNIT = "milo-kiosk.service"
 # ignored SIGTERM until systemd's stop timeout (measured 2026-10-07).
 KIOSK_RESTART_SETTLE_S = 1.0
 
+# How long the panel takes to go dark: after the inactivity timeout, and after
+# the IR remote's MENU long-press, which asked for it and is answered sooner.
+# The kiosk fades a black veil in over the same time (`fade_ms` on the event).
+SLEEP_FADE_S = 1.8
+FORCE_SLEEP_FADE_S = 0.8
+# One backlight write per step at most: a shell (plus milo-brightness-7 on the
+# 7" panel, whose 11 levels give it fewer steps than this anyway).
+FADE_STEP_S = 0.05
+# The perceived brightness follows an ease-in cubic, 1 - t^3: it holds, then
+# accelerates into dark, the way an element leaving the screen moves. A linear
+# perceived fade read as slow (owner, 2026-11-30); 4 would be a quart.
+FADE_EASE_POWER = 3
+# The eye reads luminance roughly as its 1/2.2 power, so the duty cycle is the
+# perceived brightness raised to 2.2 — without it a linear duty-cycle ramp
+# looks like a slow dim that drops out at the end.
+FADE_GAMMA = 2.2
+
+
+def fade_schedule(start_level: int, duration_s: float, step_s: float = FADE_STEP_S) -> list[tuple[float, int]]:
+    """The backlight writes that take a panel from `start_level` to dark.
+
+    Each entry is (seconds from the start, native level), the levels strictly
+    falling, the last one 0 at `duration_s`. A level the curve rounds to the
+    one already written is skipped rather than written twice, so a panel with
+    few levels (11 on the 7") gets fewer, longer steps on the same curve.
+    """
+    steps = max(1, round(duration_s / step_s))
+    schedule: list[tuple[float, int]] = []
+    last = start_level
+    for i in range(1, steps):
+        t = i / steps
+        level = round(start_level * (1 - t ** FADE_EASE_POWER) ** FADE_GAMMA)
+        if 0 < level < last:
+            schedule.append((duration_s * t, level))
+            last = level
+    schedule.append((duration_s, 0))
+    return schedule
+
 # The language the kiosk's Chromium hands pages, as the BCP 47 tag Chromium's
 # `--accept-lang` takes (milo-kiosk.service passes MILO_ACCEPT_LANG to it): it
 # sets `navigator.languages` whatever locale packs are installed. Not the UI
@@ -86,6 +124,14 @@ class ScreenController:
         self.boot_time = None  # Will be set during initialize()
         self.boot_grace_period = 30  # Will be calculated as max(30, timeout_seconds) during initialize()
         self.screen_on = True
+        # A fade to sleep in flight, and whether the UI was told it sleeps yet.
+        # A wake bumps the generation; the fade checks it before every write
+        # and ends at the first one it finds moved. The lock keeps a fade step
+        # already writing from landing after the wake's own write.
+        self._fading = False
+        self._fade_announced = False
+        self._fade_generation = 0
+        self._backlight_lock = asyncio.Lock()
         # Set by the first refused backlight write of an outage, cleared by the
         # next accepted one: the inactivity loop retries once per timeout, and
         # every ERROR reaches the UI as a banner.
@@ -133,28 +179,25 @@ class ScreenController:
             # Unknown type: return value as-is
             return ui_value
 
-    def _update_screen_commands(self):
-        """Updates commands with brightness from settings based on screen type"""
-        native_brightness = self._map_brightness_value(self.brightness_on)
-
+    def _level_cmd(self, native_level: int) -> str:
+        """The command that sets the backlight to a native level; "" with nothing to drive."""
         if self.screen_type == "waveshare_7_usb":
             # Waveshare 7" USB: uses milo-brightness-7 binary (no sudo - udev rule grants hidraw access)
-            self.screen_on_cmd = f"/usr/local/bin/milo-brightness-7 -b {native_brightness}"
-            self.screen_off_cmd = "/usr/local/bin/milo-brightness-7 -b 0"
-        elif self.screen_type == "waveshare_8_dsi":
+            return f"/usr/local/bin/milo-brightness-7 -b {native_level}"
+        if self.screen_type == "waveshare_8_dsi" and self.backlight_path:
             # Waveshare 8" DSI: write directly to the resolved sysfs backlight path
-            if self.backlight_path:
-                self.screen_on_cmd = f"/bin/sh -c 'echo {native_brightness} > {self.backlight_path}'"
-                self.screen_off_cmd = f"/bin/sh -c 'echo 0 > {self.backlight_path}'"
-            else:
-                self.logger.warning("DSI screen configured but no backlight device found")
-                self.screen_on_cmd = ""
-                self.screen_off_cmd = ""
-        else:
+            return f"/bin/sh -c 'echo {native_level} > {self.backlight_path}'"
+        return ""
+
+    def _update_screen_commands(self):
+        """Updates commands with brightness from settings based on screen type"""
+        if self.screen_type == "waveshare_8_dsi" and not self.backlight_path:
+            self.logger.warning("DSI screen configured but no backlight device found")
+        elif self.screen_type not in ("waveshare_7_usb", "waveshare_8_dsi"):
             # No screen or unknown type: empty commands
             self.logger.warning(f"Unknown screen type '{self.screen_type}', brightness control disabled")
-            self.screen_on_cmd = ""
-            self.screen_off_cmd = ""
+        self.screen_on_cmd = self._level_cmd(self._map_brightness_value(self.brightness_on))
+        self.screen_off_cmd = self._level_cmd(0)
 
     async def _load_config(self):
         """Loads complete config from settings - timeout_seconds = 0 for never"""
@@ -210,19 +253,23 @@ class ScreenController:
         """
         self.brightness_on = brightness_on
         self._update_screen_commands()
-        was_sleeping = not self.screen_on
-        applied = await self._screen_cmd(self.screen_on_cmd)
+        self._fade_generation += 1
+        was_sleeping = self.sleeping
+        async with self._backlight_lock:
+            applied = await self._screen_cmd(self.screen_on_cmd)
         self.last_activity_time = monotonic()
         # The panel's state, not `applied`: with no backlight to drive the write
         # answers True and leaves screen_on where it was.
         if was_sleeping and self.screen_on:
+            self._fade_announced = False
             await self._broadcast_sleep_state(False)
         return applied
 
     @property
     def sleeping(self) -> bool:
-        """Whether the panel is dark, as its last accepted write left it."""
-        return not self.screen_on
+        """Whether the panel is dark, as its last accepted write left it — or
+        fading to dark, once the UI was told so."""
+        return not self.screen_on or self._fade_announced
 
     @handle_errors(default=False)
     async def initialize(self) -> bool:
@@ -304,9 +351,58 @@ class ScreenController:
         self.logger.log(level, message)
 
     @handle_errors(default=None)
-    async def _broadcast_sleep_state(self, sleeping: bool):
+    async def _broadcast_sleep_state(self, sleeping: bool, fade_s: float = 0.0):
         """Broadcast screen sleep state change to frontend via WebSocket"""
-        await self.state_machine.broadcast(ScreenSleepChanged(sleeping=sleeping))
+        await self.state_machine.broadcast(
+            ScreenSleepChanged(sleeping=sleeping, fade_ms=round(fade_s * 1000))
+        )
+
+    async def _fade_to_sleep(self, duration_s: float) -> bool:
+        """Dim the panel to dark along `fade_schedule`; True once it is dark.
+
+        Announced asleep once the panel took the first step, with the time
+        left, so the kiosk's black veil fades in beside the backlight — and its
+        wake shield is up for a touch during the fade. A refused step ends the
+        fade where it is (taking the announcement back), and a wake during it
+        (touch, session, brightness apply) ends it at its next step: the wake's
+        write is the panel's last word, and the wake announces it.
+        """
+        generation = self._fade_generation
+        self._fading = True
+        try:
+            start_level = self._map_brightness_value(self.brightness_on)
+            # A first write at the level showing: it proves the panel takes
+            # writes before the sleep is announced, and announces it at the
+            # fade's true start — the eased curve's first change comes late
+            # (~1 s on the 7"), and the veil would start behind the light.
+            schedule = [(0.0, start_level), *fade_schedule(start_level, duration_s)]
+            # Each step is due at its time from the start, not a pause after the
+            # previous one: a write takes 15-20 ms on the 8" panel, which stretched
+            # a 2.5 s fade to 3.3 s, measured, and left the kiosk's veil behind.
+            started = monotonic()
+            for at, level in schedule:
+                await asyncio.sleep(max(0.0, started + at - monotonic()))
+                cmd = self.screen_off_cmd if level == 0 else self._level_cmd(level)
+                async with self._backlight_lock:
+                    if generation != self._fade_generation:
+                        return False
+                    took = await self._screen_cmd(cmd)
+                # A wake that arrived while that write ran has not written yet,
+                # and must not find a sleep announced after its own check.
+                if generation != self._fade_generation:
+                    return False
+                if not took:
+                    if self._fade_announced:
+                        self._fade_announced = False
+                        await self._broadcast_sleep_state(False)
+                    return False
+                if not self._fade_announced:
+                    self._fade_announced = True
+                    await self._broadcast_sleep_state(True, duration_s - at)
+            return True
+        finally:
+            self._fading = False
+            self._fade_announced = False
 
     async def _monitor_source_state(self):
         """Wakes the screen when a session opens, keeps it awake while one is
@@ -363,17 +459,18 @@ class ScreenController:
 
                 should_turn_off = (
                     self.screen_on and
+                    not self._fading and
                     time_since_activity >= self.timeout_seconds and
                     not self.session_live
                 )
 
                 if should_turn_off:
-                    if await self._screen_cmd(self.screen_off_cmd):
+                    if await self._fade_to_sleep(SLEEP_FADE_S):
                         self.logger.info(f"Screen turned OFF after {time_since_activity:.1f}s (timeout: {self.timeout_seconds}s)")
-                        await self._broadcast_sleep_state(True)
                     else:
-                        # screen_on did not move: without this the refused write
-                        # is retried on the next tick, once a second.
+                        # A refused write left screen_on lit: without this it
+                        # is retried on the next tick, once a second. A wake
+                        # that ended the fade restarted the countdown anyway.
                         self.last_activity_time = monotonic()
 
                 await asyncio.sleep(1)
@@ -398,29 +495,32 @@ class ScreenController:
         it is retried, whatever screen_on says: that write may have been the
         one that should have lit it.
         """
-        if self.screen_on and not self._refusal_reported:
+        # Ends a fade in flight at its next step, whatever follows.
+        self._fade_generation += 1
+        if self.screen_on and not self._fading and not self._refusal_reported:
             return
-        was_sleeping = not self.screen_on
-        woke = await self._screen_cmd(self.screen_on_cmd)
+        was_sleeping = self.sleeping
+        async with self._backlight_lock:
+            woke = await self._screen_cmd(self.screen_on_cmd)
         # Only the panel's own verdict may be broadcast: _screen_cmd leaves
         # screen_on untouched when the write is refused, so announcing the
         # state we asked for would tell the UI the panel woke while it is
         # still dark.
         if was_sleeping and woke:
+            self._fade_announced = False
             await self._broadcast_sleep_state(False)
 
     async def force_sleep(self):
-        """Public interface to put the screen to sleep immediately.
+        """Public interface to put the screen to sleep now, in a short fade.
 
         Symmetric to `on_touch_detected()` — used by hardware controllers
         (e.g. IR remote MENU long-press) to short-circuit the inactivity
-        timer and turn the screen off on demand. No-op if already sleeping,
-        or with no panel to drive.
+        timer and turn the screen off on demand. Returns once the panel is
+        dark. No-op if already sleeping or fading, or with no panel to drive.
         """
-        if not self.screen_on or not self.screen_off_cmd:
+        if not self.screen_on or self._fading or not self.screen_off_cmd:
             return
-        if await self._screen_cmd(self.screen_off_cmd):
-            await self._broadcast_sleep_state(True)
+        await self._fade_to_sleep(FORCE_SLEEP_FADE_S)
 
     async def write_kiosk_env(self, ui_scale: Optional[float] = None, *, language: Optional[str] = None) -> bool:
         """Write the interface scale and the languages the kiosk's Chromium starts with.

@@ -605,6 +605,7 @@ The screen went to sleep or woke up.
 | Field | Type |
 |---|---|
 | `sleeping` | boolean |
+| `fade_ms` | integer |
 
 ## equalizer
 

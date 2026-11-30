@@ -43,6 +43,7 @@
     --gray-950: #161616;
     --gray-970: #121212;
     --gray-1000: #0b0b0b;
+    --gray-1100: #000000;
     /* Tints. */
     --gray-0-a12: color-mix(in srgb, var(--gray-0) 12%, transparent);
     --gray-0-a16: color-mix(in srgb, var(--gray-0) 16%, transparent);
@@ -198,6 +199,9 @@
        step lighter than the cards around it. */
     --color-contrast: var(--gray-950);
     --color-contrast-80: var(--gray-950-a80);
+    /* The kiosk's panel asleep: pure black in both themes, the one value at
+       which an LCD lets no light through once the backlight is off. */
+    --color-panel-off: var(--gray-1100);
     /* A contrast surface laid on the ground, a detail page's header: dark in
        light; in dark nothing on the ground is darker, so it stands out the
        other way, a step lighter than the cards around it (CIELAB L* ~11
