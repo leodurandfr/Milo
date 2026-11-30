@@ -39,7 +39,9 @@ export const STATION_IMAGE_CSS_PX = { grid: 200, row: 64 };
  * the size it is drawn at: the backend serves a WebP rendition no larger than
  * needed instead of the stored 1024 px original, whose decode cost the kiosk
  * ~16 times the pixels a grid card shows. External logos go through the proxy
- * unchanged. The player, which draws the image large, keeps getFaviconUrl.
+ * unchanged. The player, which draws the image large, keeps getFaviconUrl:
+ * it fetches the whole image itself rather than reusing the grid's rendition,
+ * a few KB from this unit, accepted for a grid that decodes 16 times less.
  *
  * @param {string} faviconUrl
  * @param {number} cssPx - The width the caller draws it at, in CSS px
