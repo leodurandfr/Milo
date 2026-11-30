@@ -553,9 +553,12 @@ function handleChange(event) {
 
 
 /* A horizontal rail takes the pointer, the thumb none: the finger lands
-   anywhere on it, and scrolling across it stays the browser's. A vertical
-   one takes it on its knob only, 8px wider all round than drawn, and the
-   page scrolls over the rest. */
+   anywhere on it, and scrolling across it stays the browser's. It reaches
+   12px above and below what is drawn, so a finger that lands a little off
+   the 32px rail still grabs it — the multiroom rows sit 24px apart, so two
+   rails meet at the line between them and never overlap. A vertical one
+   takes it on its knob only, 8px wider all round than drawn, and the page
+   scrolls over the rest. */
 .slider-rail {
   user-select: none;
   -webkit-tap-highlight-color: transparent;
@@ -564,6 +567,12 @@ function handleChange(event) {
 .horizontal .slider-rail {
   touch-action: pan-y;
   cursor: grab;
+}
+
+.horizontal .slider-rail::before {
+  content: '';
+  position: absolute;
+  inset: -12px 0;
 }
 
 .vertical .range-knob {

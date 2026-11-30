@@ -36,6 +36,14 @@
         @input="handleInput($event, thumb)"
         @change="emit('change', { ...lastValue })"
       />
+
+      <span
+        v-for="thumb in THUMBS"
+        :key="`knob-${thumb}`"
+        class="range-knob"
+        :class="`range-knob--${thumb}`"
+        aria-hidden="true"
+      ></span>
     </div>
 
     <div class="slider-value slider-value--max text-mono-medium" :class="{ dragging: draggingThumb === 'max' }">
@@ -261,13 +269,17 @@ onMounted(() => updateValues(props.modelValue.min, props.modelValue.max, 'min'))
   background: var(--slider-accent);
 }
 
-/* Only the thumbs take the pointer: a touch on the track scrolls the page. */
+/* Only the thumbs take the pointer: a touch on the track scrolls the page.
+   Each thumb is invisible and taller than the knob drawn over it — the rail
+   plus 12px above and below, as RangeSlider's rail reaches — so a finger that
+   lands a little off the knob still grabs it. */
 .range-input {
+  --hit-height: calc(var(--rail-height) + 24px);
   position: absolute;
   left: 2px;
   top: 50%;
   width: calc(100% - 4px);
-  height: var(--knob-height);
+  height: var(--hit-height);
   margin: 0;
   padding: 0;
   transform: translateY(-50%);
@@ -308,53 +320,58 @@ onMounted(() => updateValues(props.modelValue.min, props.modelValue.max, 'min'))
   -webkit-appearance: none;
   appearance: none;
   width: var(--knob-width);
-  height: var(--knob-height);
+  height: var(--hit-height);
   border: none;
-  border-radius: var(--radius-full);
-  background: var(--color-thumb);
-  box-shadow: var(--shadow-knob);
+  background: transparent;
   cursor: pointer;
   pointer-events: auto;
 }
 
 .range-input::-moz-range-thumb {
   width: var(--knob-width);
-  height: var(--knob-height);
+  height: var(--hit-height);
   border: none;
-  border-radius: var(--radius-full);
-  background: var(--color-thumb);
-  box-shadow: var(--shadow-knob);
+  background: transparent;
   cursor: pointer;
   pointer-events: auto;
 }
 
-/* Widened by 4px from where each knob stands along the track, so the end it
-   is near stays put. */
-.range-input--min {
+/* The knobs seen, over their invisible thumbs: each stands where its thumb
+   does, by the fill's own formula, and the held one above the other. Held, a
+   knob widens by 4px from where it stands along the track, so the end it is
+   near stays put. */
+.range-knob {
+  position: absolute;
+  top: 50%;
+  left: calc(2px + var(--at) * (100% - var(--thumb-length)));
+  width: var(--knob-width);
+  height: var(--knob-height);
+  border-radius: var(--radius-full);
+  background: var(--color-thumb);
+  box-shadow: var(--shadow-knob);
+  pointer-events: none;
+  transform: translateY(-50%) scaleX(calc(1 + var(--grow) * var(--knob-grow)));
+  transform-origin: calc(var(--at) * 100%) 50%;
+}
+
+.range-knob--min {
   --grow: var(--grow-min);
   --at: var(--fraction-min);
+  z-index: 2;
 }
 
-.range-input--max {
+.range-knob--max {
   --grow: var(--grow-max);
   --at: var(--fraction-max);
+  z-index: 3;
 }
 
-.range-input::-webkit-slider-thumb {
-  transform: scaleX(calc(1 + var(--grow) * var(--knob-grow)));
-  transform-origin: calc(var(--at) * 100%) 50%;
+.dragging-min .range-knob--min {
+  z-index: 4;
 }
 
-.range-input::-moz-range-thumb {
-  transform: scaleX(calc(1 + var(--grow) * var(--knob-grow)));
-  transform-origin: calc(var(--at) * 100%) 50%;
-}
-
-.range-input:focus-visible::-webkit-slider-thumb {
-  box-shadow: var(--shadow-knob), 0 0 0 2px var(--color-brand);
-}
-
-.range-input:focus-visible::-moz-range-thumb {
+.range-input--min:focus-visible ~ .range-knob--min,
+.range-input--max:focus-visible ~ .range-knob--max {
   box-shadow: var(--shadow-knob), 0 0 0 2px var(--color-brand);
 }
 
