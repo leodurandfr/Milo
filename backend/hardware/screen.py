@@ -22,41 +22,56 @@ KIOSK_UNIT = "milo-kiosk.service"
 KIOSK_RESTART_SETTLE_S = 1.0
 
 # How long the panel takes to go dark: after the inactivity timeout, and after
-# the IR remote's MENU long-press, which asked for it and is answered sooner.
-# The kiosk fades a black veil in over the same time (`fade_ms` on the event).
-SLEEP_FADE_S = 1.8
+# the IR remote's MENU long-press, which asked for it and is answered sooner —
+# and how long it takes to light up again, which must feel immediate. The kiosk
+# fades its black veil over the same time (`fade_ms` on the event).
+SLEEP_FADE_S = 1.4
 FORCE_SLEEP_FADE_S = 0.8
+WAKE_FADE_S = 0.15
 # One backlight write per step at most: a shell (plus milo-brightness-7 on the
 # 7" panel, whose 11 levels give it fewer steps than this anyway).
 FADE_STEP_S = 0.05
-# The perceived brightness follows an ease-in cubic, 1 - t^3: it holds, then
-# accelerates into dark, the way an element leaving the screen moves. A linear
-# perceived fade read as slow (owner, 2026-11-30); 4 would be a quart.
-FADE_EASE_POWER = 3
 # The eye reads luminance roughly as its 1/2.2 power, so the duty cycle is the
 # perceived brightness raised to 2.2 — without it a linear duty-cycle ramp
 # looks like a slow dim that drops out at the end.
 FADE_GAMMA = 2.2
 
 
-def fade_schedule(start_level: int, duration_s: float, step_s: float = FADE_STEP_S) -> list[tuple[float, int]]:
-    """The backlight writes that take a panel from `start_level` to dark.
+def ease_in_cubic(t: float) -> float:
+    """Holds, then accelerates: how the light leaves. A perceived-linear fade
+    read as slow (owner, 2026-11-30); t ** 4 would be a quart."""
+    return t ** 3
 
-    Each entry is (seconds from the start, native level), the levels strictly
-    falling, the last one 0 at `duration_s`. A level the curve rounds to the
-    one already written is skipped rather than written twice, so a panel with
-    few levels (11 on the 7") gets fewer, longer steps on the same curve.
+
+def ease_out_cubic(t: float) -> float:
+    """Jumps, then settles: how the light comes back, answering the touch at once."""
+    return 1 - (1 - t) ** 3
+
+
+def ramp_schedule(
+    from_level: int, to_level: int, duration_s: float, ease, step_s: float = FADE_STEP_S,
+) -> list[tuple[float, int]]:
+    """The backlight writes that take a panel from `from_level` to `to_level`.
+
+    The perceived brightness (the level's 1/FADE_GAMMA power) moves along
+    `ease`. Each entry is (seconds from the start, native level), the levels
+    strictly moving towards `to_level`, the last one `to_level` at
+    `duration_s`. A level the curve rounds to the one already written is
+    skipped rather than written twice, so a panel with few levels (11 on the
+    7") gets fewer, longer steps on the same curve.
     """
     steps = max(1, round(duration_s / step_s))
+    p_from, p_to = from_level ** (1 / FADE_GAMMA), to_level ** (1 / FADE_GAMMA)
+    rising = to_level > from_level
     schedule: list[tuple[float, int]] = []
-    last = start_level
+    last = from_level
     for i in range(1, steps):
         t = i / steps
-        level = round(start_level * (1 - t ** FADE_EASE_POWER) ** FADE_GAMMA)
-        if 0 < level < last:
+        level = round((p_from + (p_to - p_from) * ease(t)) ** FADE_GAMMA)
+        if (last < level < to_level) if rising else (to_level < level < last):
             schedule.append((duration_s * t, level))
             last = level
-    schedule.append((duration_s, 0))
+    schedule.append((duration_s, to_level))
     return schedule
 
 # The language the kiosk's Chromium hands pages, as the BCP 47 tag Chromium's
@@ -124,12 +139,14 @@ class ScreenController:
         self.boot_time = None  # Will be set during initialize()
         self.boot_grace_period = 30  # Will be calculated as max(30, timeout_seconds) during initialize()
         self.screen_on = True
-        # A fade to sleep in flight, and whether the UI was told it sleeps yet.
-        # A wake bumps the generation; the fade checks it before every write
-        # and ends at the first one it finds moved. The lock keeps a fade step
-        # already writing from landing after the wake's own write.
+        # A fade to sleep or to lit in flight, whether the UI was told the
+        # panel sleeps yet, and the level the last fade step left. A wake bumps
+        # the generation; a fade checks it before every write and ends at the
+        # first one it finds moved. The lock keeps a fade step already writing
+        # from landing after the wake's own write.
         self._fading = False
         self._fade_announced = False
+        self._fade_level = 0
         self._fade_generation = 0
         self._backlight_lock = asyncio.Lock()
         # Set by the first refused backlight write of an outage, cleared by the
@@ -357,17 +374,48 @@ class ScreenController:
             ScreenSleepChanged(sleeping=sleeping, fade_ms=round(fade_s * 1000))
         )
 
-    async def _fade_to_sleep(self, duration_s: float) -> bool:
-        """Dim the panel to dark along `fade_schedule`; True once it is dark.
+    async def _fade(self, schedule: list[tuple[float, int]], duration_s: float, *, to_sleep: bool) -> bool:
+        """Write `schedule` to the backlight; True once its last step took.
 
-        Announced asleep once the panel took the first step, with the time
-        left, so the kiosk's black veil fades in beside the backlight — and its
-        wake shield is up for a touch during the fade. A refused step ends the
-        fade where it is (taking the announcement back), and a wake during it
-        (touch, session, brightness apply) ends it at its next step: the wake's
-        write is the panel's last word, and the wake announces it.
+        Announced (asleep, or awake) once the panel took the first step, with
+        the time left, so the kiosk's black veil fades beside the backlight —
+        and, going to sleep, its wake shield is up for a touch during the fade.
+        A refused step ends the fade where it is; a sleep announced is then
+        taken back, the panel being lit. A wake during a fade to sleep (touch,
+        session, brightness apply) ends it at its next step: the wake's writes
+        are the panel's last word, and the wake announces them.
         """
         generation = self._fade_generation
+        announced = False
+        # Each step is due at its time from the start, not a pause after the
+        # previous one: a write takes 15-20 ms on the 8" panel, which stretched
+        # a 2.5 s fade to 3.3 s, measured, and left the kiosk's veil behind.
+        started = monotonic()
+        for at, level in schedule:
+            await asyncio.sleep(max(0.0, started + at - monotonic()))
+            cmd = self.screen_off_cmd if level == 0 else self._level_cmd(level)
+            async with self._backlight_lock:
+                if generation != self._fade_generation:
+                    return False
+                took = await self._screen_cmd(cmd)
+            # A wake that arrived while that write ran has not written yet,
+            # and must not find a sleep announced after its own check.
+            if generation != self._fade_generation:
+                return False
+            if not took:
+                if to_sleep and announced:
+                    self._fade_announced = False
+                    await self._broadcast_sleep_state(False)
+                return False
+            self._fade_level = level
+            if not announced:
+                announced = True
+                self._fade_announced = to_sleep
+                await self._broadcast_sleep_state(to_sleep, duration_s - at)
+        return True
+
+    async def _fade_to_sleep(self, duration_s: float) -> bool:
+        """Dim the panel to dark along an ease-in cubic; True once it is dark."""
         self._fading = True
         try:
             start_level = self._map_brightness_value(self.brightness_on)
@@ -375,31 +423,8 @@ class ScreenController:
             # writes before the sleep is announced, and announces it at the
             # fade's true start — the eased curve's first change comes late
             # (~1 s on the 7"), and the veil would start behind the light.
-            schedule = [(0.0, start_level), *fade_schedule(start_level, duration_s)]
-            # Each step is due at its time from the start, not a pause after the
-            # previous one: a write takes 15-20 ms on the 8" panel, which stretched
-            # a 2.5 s fade to 3.3 s, measured, and left the kiosk's veil behind.
-            started = monotonic()
-            for at, level in schedule:
-                await asyncio.sleep(max(0.0, started + at - monotonic()))
-                cmd = self.screen_off_cmd if level == 0 else self._level_cmd(level)
-                async with self._backlight_lock:
-                    if generation != self._fade_generation:
-                        return False
-                    took = await self._screen_cmd(cmd)
-                # A wake that arrived while that write ran has not written yet,
-                # and must not find a sleep announced after its own check.
-                if generation != self._fade_generation:
-                    return False
-                if not took:
-                    if self._fade_announced:
-                        self._fade_announced = False
-                        await self._broadcast_sleep_state(False)
-                    return False
-                if not self._fade_announced:
-                    self._fade_announced = True
-                    await self._broadcast_sleep_state(True, duration_s - at)
-            return True
+            schedule = [(0.0, start_level), *ramp_schedule(start_level, 0, duration_s, ease_in_cubic)]
+            return await self._fade(schedule, duration_s, to_sleep=True)
         finally:
             self._fading = False
             self._fade_announced = False
@@ -495,20 +520,30 @@ class ScreenController:
         it is retried, whatever screen_on says: that write may have been the
         one that should have lit it.
         """
-        # Ends a fade in flight at its next step, whatever follows.
+        # Ends a fade in flight at its next step, whatever follows — a wake
+        # already rising included, which this one takes over from its level.
         self._fade_generation += 1
         if self.screen_on and not self._fading and not self._refusal_reported:
             return
-        was_sleeping = self.sleeping
-        async with self._backlight_lock:
-            woke = await self._screen_cmd(self.screen_on_cmd)
-        # Only the panel's own verdict may be broadcast: _screen_cmd leaves
-        # screen_on untouched when the write is refused, so announcing the
-        # state we asked for would tell the UI the panel woke while it is
-        # still dark.
-        if was_sleeping and woke:
-            self._fade_announced = False
-            await self._broadcast_sleep_state(False)
+        if not self.sleeping:
+            # Lit, as far as the UI knows (a refused write, or a fade to sleep
+            # not announced yet): straight back to the level, nothing to announce.
+            async with self._backlight_lock:
+                await self._screen_cmd(self.screen_on_cmd)
+            return
+        # Dark, or dimming under an announced sleep: rise from where it is, fast.
+        # Only the panel's own verdict is announced: a first step refused
+        # leaves the UI asleep over a dark panel, and the next touch retries.
+        from_level = self._fade_level if self.screen_on else 0
+        target = self._map_brightness_value(self.brightness_on)
+        schedule = ramp_schedule(from_level, target, WAKE_FADE_S, ease_out_cubic)
+        # The first step written at once rather than one step in: on a fade
+        # this short that step is a third of the time the touch waits.
+        lead = schedule[0][0]
+        await self._fade(
+            [(at - lead, level) for at, level in schedule],
+            WAKE_FADE_S - lead, to_sleep=False,
+        )
 
     async def force_sleep(self):
         """Public interface to put the screen to sleep now, in a short fade.

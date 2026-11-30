@@ -1,6 +1,8 @@
 <!-- App.vue - Version with i18n WebSocket -->
 <template>
-  <div class="app-container">
+  <!-- The sleep fade's duration sits here, on an element that stays: the
+       shield leaving on a wake keeps the bindings it last rendered with. -->
+  <div class="app-container" :style="{ '--sleep-fade-duration': `${settingsStore.screenSleepFadeMs}ms` }">
     <!-- Notification banner for connection issues and errors (shown after boot) -->
     <NotificationBanner
       :title="notificationTitle"
@@ -72,12 +74,11 @@
     <!-- Sleep shield: intercepts touch when screen is off to prevent accidental UI
          interaction, and paints the panel black — with the backlight at 0 an LCD
          still shows its image under room light. It fades in while the backlight
-         fades out, and goes at once on a wake. -->
+         fades out, and out (much faster) while it comes back. -->
     <Transition name="sleep-fade">
       <div
         v-if="settingsStore.isScreenSleeping && settingsStore.setupCompleted !== false"
         class="sleep-shield"
-        :style="{ '--sleep-fade-duration': `${settingsStore.screenSleepFadeMs}ms` }"
         @touchstart.stop.prevent="handleScreenWake"
         @touchend.stop.prevent
         @pointerdown.stop.prevent="handleScreenWake"
@@ -1076,14 +1077,19 @@ html.screen-color {
   background: var(--color-panel-off);
 }
 
-/* The ease-in cubic the backlight dims along (FADE_EASE_POWER in
-   hardware/screen.py): the veil holds, then closes the pixels as the panel
-   reaches dark. */
+/* The curves the backlight moves along (hardware/screen.py): going to sleep,
+   an ease-in cubic — the veil holds, then closes the pixels as the panel
+   reaches dark; waking, an ease-out cubic — it opens at once, then settles. */
 .sleep-fade-enter-active {
   transition: opacity var(--sleep-fade-duration) cubic-bezier(0.32, 0, 0.67, 0);
 }
 
-.sleep-fade-enter-from {
+.sleep-fade-leave-active {
+  transition: opacity var(--sleep-fade-duration) cubic-bezier(0.33, 1, 0.68, 1);
+}
+
+.sleep-fade-enter-from,
+.sleep-fade-leave-to {
   opacity: 0;
 }
 

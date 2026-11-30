@@ -789,10 +789,11 @@ class FanStatusChanged(FanStatusEvent):
 class ScreenSleepChanged(WsEvent):
     """The screen went to sleep or woke up.
 
-    A sleep is announced as the panel starts fading to dark, `fade_ms` being
-    how long it takes from this event on; a wake is immediate (0).
+    Announced as the panel starts fading to dark, or back up to its level,
+    `fade_ms` being how long that takes from this event on.
 
-    App.vue — the kiosk's wake shield, a black veil faded in over `fade_ms`.
+    App.vue — the kiosk's wake shield, a black veil faded in (or out) over
+    `fade_ms`.
     No `source` field (origin falls back to the category, matching the
     historical wire shape).
     """

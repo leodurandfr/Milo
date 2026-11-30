@@ -23,7 +23,9 @@ from backend.core.models.ws_events import ScreenSleepChanged
 from backend.core.settings import SettingsService
 from backend.core.state import SystemAudioState
 from backend.config.constants import VALID_LANGUAGES
-from backend.hardware.screen import KIOSK_ACCEPT_LANGS, ScreenController, fade_schedule
+from backend.hardware.screen import (
+    KIOSK_ACCEPT_LANGS, ScreenController, ease_in_cubic, ease_out_cubic, ramp_schedule,
+)
 
 
 def _make_proc(returncode=0, stderr=b""):
@@ -154,7 +156,8 @@ class TestSleepStateFollowsThePanel:
         controller.screen_on = False
         with patch("asyncio.create_subprocess_shell", return_value=_make_proc()):
             await controller.on_touch_detected()
-        broadcasts.assert_awaited_once_with(False)
+        broadcasts.assert_awaited_once()
+        assert broadcasts.await_args.args[0] is False
 
     async def test_a_refused_sleep_is_not_announced_as_asleep(self, controller, broadcasts):
         controller.screen_on = True
@@ -292,14 +295,14 @@ class TestSleepStateFollowsThePanel:
 
 
 class TestTheFadeCurve:
-    """`fade_schedule`, the writes a fade to sleep makes."""
+    """`ramp_schedule`, the writes a fade makes."""
 
     @pytest.mark.parametrize("start", [255, 25, 10, 1])
     def test_it_falls_strictly_to_dark_at_the_end(self, start):
         """A level written twice is a wasted shell (a USB HID report on the 7");
         a level going back up is a flicker; a fade that ends anywhere but 0 at
         its duration leaves the panel lit or the veil out of step."""
-        schedule = fade_schedule(start, 2.5)
+        schedule = ramp_schedule(start, 0, 2.5, ease_in_cubic)
         times = [at for at, _ in schedule]
         levels = [level for _, level in schedule]
 
@@ -308,17 +311,33 @@ class TestTheFadeCurve:
         assert times == sorted(times) and len(set(times)) == len(times)
         assert all(a > b for a, b in zip([start] + levels, levels))
 
+    @pytest.mark.parametrize(("start", "target"), [(0, 255), (0, 10), (40, 255), (0, 1)])
+    def test_it_rises_strictly_to_the_level_at_the_end(self, start, target):
+        """A wake ends on the configured level exactly, never past it."""
+        schedule = ramp_schedule(start, target, 0.3, ease_out_cubic)
+        levels = [level for _, level in schedule]
+
+        assert schedule[-1] == (0.3, target)
+        assert all(a < b for a, b in zip([start] + levels, levels))
+
+    def test_the_light_comes_back_mostly_at_once(self):
+        """A wake answers a touch: most of the light the eye sees is back in
+        the first third, the rest settles."""
+        schedule = ramp_schedule(0, 255, 0.3, ease_out_cubic)
+        early = [level for at, level in schedule if at <= 0.1]
+        assert early and (early[-1] / 255) ** (1 / 2.2) > 0.5
+
     def test_the_light_holds_then_accelerates_into_dark(self):
         """An exit eases in: most of the fall is in the second half. A fade
         that drops early reads as slow, a dim lingering at the end."""
-        schedule = fade_schedule(255, 1.8)
+        schedule = ramp_schedule(255, 0, 1.8, ease_in_cubic)
         halfway = next(level for at, level in schedule if at >= 0.9)
         assert 255 - halfway < halfway, "more than half the light went in the first half"
 
     def test_a_panel_with_few_levels_gets_fewer_steps(self):
         """The 7" panel has 11 levels, each write a process and a HID report."""
-        assert len(fade_schedule(10, 2.5)) <= 11
-        assert len(fade_schedule(255, 2.5)) > 11
+        assert len(ramp_schedule(10, 0, 2.5, ease_in_cubic)) <= 11
+        assert len(ramp_schedule(255, 0, 2.5, ease_in_cubic)) > 11
 
 
 class TestTheFadeToSleep:
@@ -423,6 +442,47 @@ class TestTheFadeToSleep:
 
         assert [sleeping for sleeping, _ in self._announced(controller)] == [True, False]
         assert controller.sleeping is False
+
+    async def test_a_wake_rises_to_the_level_and_announces_it_at_the_first_step(self, controller):
+        """The veil fades out over `fade_ms` beside the light: announced at the
+        end, the panel would light under a black veil."""
+        controller.screen_on = False
+        with patch("asyncio.create_subprocess_shell", return_value=_make_proc()) as shell, \
+                patch("asyncio.sleep", new=AsyncMock()):
+            await controller.on_touch_detected()
+
+        written = self._written(shell)
+        levels = [int(re.search(r"-b (\d+)", cmd).group(1)) for cmd in written]
+        assert len(written) > 1
+        assert written[-1] == controller.screen_on_cmd
+        assert levels == sorted(levels)
+        [(sleeping, fade_ms)] = self._announced(controller)
+        assert sleeping is False and 0 < fade_ms < 300
+        assert controller.sleeping is False
+
+    async def test_a_touch_during_the_sleep_fade_rises_from_where_it_was(self, controller):
+        """Rising from 0 would flash the dimmed panel dark before lighting it."""
+        controller.screen_on = True
+        shell = AsyncMock(return_value=_make_proc())
+        steps = []
+        written_before_touch = []
+
+        async def touched_late(_delay):
+            steps.append(_delay)
+            if len(steps) == 4:
+                written_before_touch.append(len(shell.call_args_list))
+                await controller.on_touch_detected()
+
+        with patch("asyncio.create_subprocess_shell", new=shell), \
+                patch("asyncio.sleep", new=AsyncMock(side_effect=touched_late)):
+            await controller._fade_to_sleep(2.5)
+
+        levels = [int(re.search(r"-b (\d+)", cmd).group(1)) for cmd in self._written(shell)]
+        [cut] = written_before_touch
+        showing = levels[cut - 1]
+        assert showing < levels[0], "the touch came before the fade had dimmed anything"
+        assert levels[-1] == levels[0]
+        assert min(levels[cut:]) > showing
 
     async def test_the_remote_does_not_start_a_second_fade(self, controller):
         """MENU held during the inactivity fade: two fades would interleave
@@ -712,7 +772,8 @@ class TestTheSourceStateWatch:
         shell = await self._one_pass(controller)
 
         assert shell.call_args.args[0] == controller.screen_on_cmd
-        controller._broadcast_sleep_state.assert_awaited_once_with(False)
+        controller._broadcast_sleep_state.assert_awaited_once()
+        assert controller._broadcast_sleep_state.await_args.args[0] is False
 
     async def test_a_panel_that_was_already_lit_is_not_announced_as_waking(
         self, controller

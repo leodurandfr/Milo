@@ -178,8 +178,9 @@ export const useSettingsStore = defineStore('settings', () => {
 
   // === SCREEN ===
   const isScreenSleeping = ref(false);
-  // How long the panel takes to go dark from the last sleep announced — the
-  // veil fades in over it. 0 for a snapshot: the panel is dark already.
+  // How long the panel takes to go dark (or to light up) from the last state
+  // announced — the veil fades in (or out) over it. 0 for a snapshot, and for
+  // a wake the kiosk decided itself: the panel is there already.
   const screenSleepFadeMs = ref(0);
 
   const screenTimeout = ref({
