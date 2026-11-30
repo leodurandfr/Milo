@@ -1,0 +1,116 @@
+#!/bin/bash
+# milo-bluealsa-aac — give this unit's BlueALSA the AAC decoder, once.
+#
+# The image builds BlueALSA without AAC: its only decoder, fdk-aac, carries a
+# license incompatible with the GPL, and bluealsa links libbluetooth (GPL), so a
+# bluealsa built with AAC is not Milō's to redistribute (b8177b3d). The unit
+# builds it for itself instead, as it does the Tidal Connect runtime: Debian's
+# libfdk-aac-dev from non-free, then the same bluez-alsa tag and commit as the
+# image (dependencies.env), configured as pi-gen/stage-milo/01-install-audio
+# does plus --enable-aac. Only /usr/bin/bluealsa is replaced: of everything
+# `make install` stages it is the one file AAC changes.
+#
+# Run as root by milo-bluealsa-aac.service, which milo-bluealsa.service pulls
+# in without waiting for it: Bluetooth plays SBC (and aptX) meanwhile, and the
+# new binary serves from BlueALSA's next start. The marker it writes last makes
+# the unit a no-op from then on; a failed run writes none, so the next start of
+# BlueALSA tries again. Held by backend/tests/architecture/test_bluealsa_aac.py.
+set -euo pipefail
+
+REPO_PATH="/home/milo/milo"
+DEPENDENCIES="$REPO_PATH/dependencies.env"
+MARKER="/var/lib/milo/bluealsa-aac"
+BLUEALSA="/usr/bin/bluealsa"
+REPO_URL="https://github.com/arkq/bluez-alsa.git"
+# How long apt-get waits for another dpkg (unattended-upgrades runs at boot).
+DPKG_LOCK_TIMEOUT_S=600
+# How many times apt and the clone are each tried, CLONE_RETRY_S apart, while the
+# network comes up: NetworkManager-wait-online is masked, so network-online.target says nothing
+# at boot. Counted, not timed: a unit with no RTC steps its clock at boot.
+CLONE_ATTEMPTS=20
+CLONE_RETRY_S=15
+
+log() { echo "milo-bluealsa-aac: $*"; }
+die() { echo "FATAL: $*" >&2; exit 1; }
+
+# The configure line of pi-gen/stage-milo/01-install-audio/01-run.sh, plus AAC.
+# test_bluealsa_aac.py holds the two equal but for --enable-aac.
+CONFIGURE_FLAGS=(
+    --prefix=/usr --localstatedir=/var --disable-systemd
+    --with-alsaplugindir=/usr/lib/aarch64-linux-gnu/alsa-lib
+    --with-bluealsauser=milo --with-bluealsaaplayuser=milo
+    --enable-cli
+    --enable-aac
+    --enable-aptx --enable-aptx-hd --with-libfreeaptx
+)
+
+# A bluealsa that already decodes AAC from the right storage path (built by
+# hand, or a run cut after its install) needs no build: only the marker.
+has_aac() {
+    local bin="$1"
+    ldd "$bin" 2>/dev/null | grep -q 'libfdk-aac\.so' \
+        && strings -a "$bin" | grep -qx /var/lib/bluealsa
+}
+
+write_marker() {
+    mkdir -p "$(dirname "$MARKER")"
+    printf 'BLUEZ_ALSA_VERSION=%s\nBLUEZ_ALSA_COMMIT=%s\nINSTALLED=%s\n' \
+        "$BLUEZ_ALSA_VERSION" "$BLUEZ_ALSA_COMMIT" "$(date -Is)" > "$MARKER.tmp"
+    mv "$MARKER.tmp" "$MARKER"
+}
+
+[ "$(id -u)" -eq 0 ] || die "must run as root"
+[ -f "$DEPENDENCIES" ] || die "$DEPENDENCIES is missing"
+# shellcheck source=/dev/null
+source "$DEPENDENCIES"
+[ -n "${BLUEZ_ALSA_VERSION:-}" ] && [ -n "${BLUEZ_ALSA_COMMIT:-}" ] \
+    || die "$DEPENDENCIES declares no BLUEZ_ALSA_VERSION/BLUEZ_ALSA_COMMIT"
+
+if [ -x "$BLUEALSA" ] && has_aac "$BLUEALSA"; then
+    log "$BLUEALSA already decodes AAC; nothing to build"
+    write_marker
+    exit 0
+fi
+
+log "building BlueALSA ${BLUEZ_ALSA_VERSION} with AAC (first use on this unit)"
+
+WORK="$(mktemp -d /var/tmp/milo-bluealsa-aac.XXXXXX)"
+trap 'rm -rf "$WORK"' EXIT
+
+# A flashed card's package lists date from its build: refresh them first. Both
+# steps need the network, which may still be coming up.
+attempt=1
+until apt-get -o DPkg::Lock::Timeout="$DPKG_LOCK_TIMEOUT_S" update >"$WORK/apt.log" 2>&1 \
+        && apt-get -o DPkg::Lock::Timeout="$DPKG_LOCK_TIMEOUT_S" install -y --no-install-recommends \
+               libfdk-aac-dev >>"$WORK/apt.log" 2>&1; do
+    [ "$attempt" -lt "$CLONE_ATTEMPTS" ] || die "could not install libfdk-aac-dev (Debian non-free): $(tail -n1 "$WORK/apt.log")"
+    attempt=$((attempt + 1))
+    sleep "$CLONE_RETRY_S"
+done
+
+attempt=1
+until git clone --quiet --branch "v${BLUEZ_ALSA_VERSION}" --depth 1 "$REPO_URL" "$WORK/src" 2>"$WORK/clone.err"; do
+    rm -rf "$WORK/src"
+    [ "$attempt" -lt "$CLONE_ATTEMPTS" ] || die "could not clone $REPO_URL v${BLUEZ_ALSA_VERSION}: $(tail -n1 "$WORK/clone.err")"
+    attempt=$((attempt + 1))
+    sleep "$CLONE_RETRY_S"
+done
+[ "$(git -C "$WORK/src" rev-parse HEAD)" = "$BLUEZ_ALSA_COMMIT" ] \
+    || die "bluez-alsa v${BLUEZ_ALSA_VERSION} is not commit ${BLUEZ_ALSA_COMMIT}"
+
+cd "$WORK/src"
+autoreconf --install >"$WORK/autoreconf.log" 2>&1 || die "autoreconf failed: $(tail -n1 "$WORK/autoreconf.log")"
+mkdir build && cd build
+../configure "${CONFIGURE_FLAGS[@]}" >"$WORK/configure.log" 2>&1 \
+    || die "configure failed: $(tail -n1 "$WORK/configure.log")"
+make -j2 >"$WORK/make.log" 2>&1 || die "make failed: $(tail -n1 "$WORK/make.log")"
+make install DESTDIR="$WORK/stage" >"$WORK/install.log" 2>&1 \
+    || die "make install failed: $(tail -n1 "$WORK/install.log")"
+
+built="$WORK/stage$BLUEALSA"
+has_aac "$built" || die "the built bluealsa does not decode AAC from /var/lib/bluealsa"
+
+# A new inode: a BlueALSA running now keeps its binary until its next start.
+install -m 755 -o root -g root "$built" "$BLUEALSA"
+write_marker
+log "BlueALSA ${BLUEZ_ALSA_VERSION} with AAC installed; it serves from BlueALSA's next start"

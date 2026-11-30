@@ -406,9 +406,16 @@ check "bluealsa stores under /var/lib/bluealsa" \
 check "bluealsa has no /usr/var path" \
       "command -v strings && [ -f '${ROOT%/}/usr/bin/bluealsa' ] && ! strings -a '${ROOT%/}/usr/bin/bluealsa' | grep -q /usr/var"
 # fdk-aac's license is GPL-incompatible and bluealsa links libbluetooth (GPL),
-# so a bluealsa built with AAC is not redistributable.
-check "no fdk-aac in the image (bluealsa built without AAC)" \
+# so a bluealsa built with AAC is not redistributable: the image ships without
+# it, and milo-bluealsa-aac builds it on the unit at BlueALSA's first start. A
+# unit in service holds both, so only an image is refused for them — and an
+# image carrying the build's marker would never build AAC at all.
+image_check "no fdk-aac in the image (bluealsa built without AAC)" \
       "[ -f '${ROOT%/}/usr/bin/bluealsa' ] && ! compgen -G '${ROOT%/}/usr/lib/*/libfdk-aac.so*'"
+image_check "no AAC build marker in the image (the unit builds AAC itself)" \
+      "! [ -e '${ROOT%/}/var/lib/milo/bluealsa-aac' ]"
+check "the unit's AAC build of BlueALSA is installed" \
+      "[ -x '${ROOT%/}/usr/local/bin/milo-bluealsa-aac' ] && [ -f '${ROOT%/}/etc/systemd/system/milo-bluealsa-aac.service' ]"
 # Tidal's SDK and iFi's device certificate are not ours to redistribute either:
 # a unit builds the runtime tree itself the first time Tidal is selected, so a
 # unit in service may hold it and only an image is refused for it.

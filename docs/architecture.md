@@ -246,14 +246,23 @@ Spotify app, and guests join the way the app offers.
   BlueALSA never sees a title — asking it for one is a category error
 
 **Codecs (sink side):**
-- Built with `--enable-aptx --enable-aptx-hd --with-libfreeaptx`: SBC, aptX and
-  aptX HD. The decoder set is what the *sender* picks from, so an Apple device,
-  which offers only AAC and SBC, streams SBC
-- AAC is deliberately absent: its only decoder, `fdk-aac`, carries a license
-  incompatible with the GPL (Debian ships it in `non-free`), and `bluealsa` links
-  `libbluetooth`, which is GPL and mandatory — so a `bluealsa` built with AAC
-  cannot be redistributed in the image. `pi-gen/inspect-image.sh` fails an image
-  that carries `libfdk-aac`
+- The image builds `--enable-aptx --enable-aptx-hd --with-libfreeaptx`: SBC, aptX
+  and aptX HD. The decoder set is what the *sender* picks from, so an Apple device,
+  which offers only AAC and SBC, streams SBC until the unit has AAC
+- **AAC is built by the unit, not shipped**: its only decoder, `fdk-aac`, carries a
+  license incompatible with the GPL (Debian ships it in `non-free`), and `bluealsa`
+  links `libbluetooth`, which is GPL and mandatory — so a `bluealsa` built with AAC
+  cannot be redistributed in the image. `milo-bluealsa.service` pulls in
+  `milo-bluealsa-aac.service` (`Wants=`, no `After=`), which runs
+  `/usr/local/bin/milo-bluealsa-aac` once as root: `libfdk-aac-dev` from Debian
+  non-free, the same bluez-alsa tag and commit as the image (`dependencies.env`),
+  the stage's configure line plus `--enable-aac` (held equal by
+  `tests/architecture/test_bluealsa_aac.py`), at `Nice=19`, idle I/O and two
+  cores, then `/usr/bin/bluealsa` alone is replaced — the one file AAC changes.
+  Bluetooth plays SBC (and aptX) meanwhile, and AAC serves from BlueALSA's next
+  start. The marker `/var/lib/milo/bluealsa-aac` ends it for good; a failed run
+  writes none and is tried at the next start. `pi-gen/inspect-image.sh` refuses
+  an image that carries `libfdk-aac` or the marker
 - LDAC is deliberately absent: decoding needs `ldacBT-dec`, which Debian does
   not package (only the encoder), so enabling it would advertise LDAC in the
   source role Milō never uses

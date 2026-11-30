@@ -4,6 +4,9 @@ Documentation=man:bluealsa(8)
 After=dbus.service bluetooth.service milo-backend.service
 Requires=dbus.service
 Wants=bluetooth.service
+# The image's BlueALSA has no AAC (fdk-aac is not redistributable): this builds
+# it on the unit, once, without delaying this start (no After=).
+Wants=milo-bluealsa-aac.service
 BindsTo=milo-backend.service
 
 [Service]

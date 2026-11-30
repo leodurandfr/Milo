@@ -1,0 +1,22 @@
+[Unit]
+Description=Milo — build BlueALSA with the AAC decoder, once per unit
+Documentation=file:///home/milo/milo/rootfs/usr/local/bin/milo-bluealsa-aac
+# Pulled in by milo-bluealsa.service (Wants=, no After=): BlueALSA starts with
+# the image's build and plays SBC meanwhile. The marker is the one the script
+# writes last, so a unit that has AAC never runs this again, and a failed run
+# is tried at BlueALSA's next start.
+ConditionPathExists=!/var/lib/milo/bluealsa-aac
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/milo-bluealsa-aac
+# A few minutes of compiling, once: it must never take the audio's CPU.
+Nice=19
+IOSchedulingClass=idle
+CPUQuota=200%
+TimeoutStartSec=45min
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=milo-bluealsa-aac
