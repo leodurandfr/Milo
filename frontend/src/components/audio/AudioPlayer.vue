@@ -783,7 +783,17 @@ function onTouchEnd(e) {
     width: calc(var(--audio-player-wrapper-width) - var(--space-06));
   }
 
-  .audio-player-enter-active,
+  /* In on the soft spring, the one for a longer travel (100 px, so ~2 px of
+     bounce, as the page's rise has), and the page's own fade: the player keeps
+     time with a source view coming in. A transform and an opacity, on the
+     compositor, so the overshoot costs no layout (the column beside it, which
+     does lay out, moves on --transition-player-slide). Out on that ease. */
+  .audio-player-enter-active {
+    transition:
+      transform var(--transition-spring-soft),
+      opacity var(--transition-source-enter);
+  }
+
   .audio-player-leave-active {
     transition:
       transform var(--transition-player-slide),

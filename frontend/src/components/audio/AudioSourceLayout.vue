@@ -15,13 +15,15 @@
     </div>
 
     <div class="audio-source-layout" ref="layoutRef">
-      <!-- Content area: scrollable views. source-motion: what the source swap
-           rises, together with .player-wrapper below — .audio-source-layout is
-           the scroll clip and .background-gradient hangs off the frame, so those
+      <!-- Content area: scrollable views. What the source swap rises
+           (source-motion) is its header, then its page 40 ms later, then the
+           player beside them (.player-wrapper, 80 ms): one spring, staggered
+           (data-rise-delay, utils/sourceMotion). .audio-source-layout is the
+           scroll clip and .background-gradient hangs off the frame, so those
            two stay welded to the screen edges instead. -->
       <div
         ref="contentRef"
-        class="content-container source-motion"
+        class="content-container"
         :class="{ 'has-player': showPlayer }"
       >
         <!-- Back-to-top threshold marker. Absolute so it takes no row in the flex
@@ -31,6 +33,7 @@
 
         <NavigationHeader
           ref="headerRef"
+          class="source-motion"
           :title="headerTitle"
           :subtitle="headerSubtitle"
           :show-back="headerShowBack"
@@ -44,13 +47,17 @@
           </template>
         </NavigationHeader>
 
-        <div class="swap-stack">
+        <div class="swap-stack source-motion" data-rise-delay="40">
           <!-- #pages: a source with a navigation stack hands in its own keyed
                page, in a KeepAlive, so a page gone back to is shown again
                rather than built anew — a wrapper keyed here would be rebuilt
                with the cache inside it. Its shell's element (.nav-page) is
                the transition's. #content: plain content, keyed here. -->
-          <Transition name="fade-slide" appear @before-leave="onBeforeLeave" @enter="onEnter" @after-leave="onAfterLeave"
+          <!-- No `appear`: on the source's opening the column rises whole
+               (sourceMotion), its header and its page together. Played on
+               appear too, the page faded and slid in a beat later on its own,
+               and only the header was left to show the rise. -->
+          <Transition name="fade-slide" @before-leave="onBeforeLeave" @enter="onEnter" @after-leave="onAfterLeave"
             @leave-cancelled="leaveEnded">
             <slot v-if="$slots.pages" name="pages" :is-mobile="isMobile" />
             <div v-else :key="contentKey" class="content-inner">
@@ -67,6 +74,7 @@
            (BrowserSourceViews' bar layer). -->
       <div
         :class="['player-wrapper source-motion', { 'has-player': showPlayer }]"
+        data-rise-delay="80"
       >
         <slot name="player" :is-mobile="isMobile"></slot>
       </div>
@@ -419,10 +427,10 @@ const mobilePlayerPadding = computed(() => `${props.playerMobileHeight}px`)
 }
 
 /* Content container: animates width to make space for player, on the
-   player's own curve (--transition-player-slide), never a spring. A width in
+   curve the player leaves on (--transition-player-slide), never a spring. A width in
    motion lays the column out again at every frame; the 1.28 s spring, overshoot
    included, held the player's arrival at ~25 fps beside the Spotify home on
-   the Pi. On this curve it runs at 54-60 of 72 frames in 1.2 s; the rest is the
+   the Pi. At 600 ms on this curve it ran at 54-60 of 72 frames in 1.2 s; the rest is the
    player's blur and glass and the screen colour filter (each removed, measured:
    72 of 72). */
 .content-container {
@@ -444,14 +452,18 @@ const mobilePlayerPadding = computed(() => `${props.playerMobileHeight}px`)
   flex-shrink: 0;
   touch-action: pan-y;
   transition: width var(--transition-player-slide);
-  /* The source swap rises this element (.source-motion, utils/sourceMotion),
-     and its scale has to shrink towards the top rather than the default
-     centre. This column is top-anchored and taller than the screen,
-     so a centred origin pushes the top back down by half the overshoot while the
-     translate pulls it up — the header rose 19px of the 32 it was given, and the
-     leave read as a zoom-out about the middle instead of a departure upwards.
-     AudioPlayerFull needs no such thing: its moving element is exactly the
-     viewport, so its centre and the screen's are the same point. */
+}
+
+/* The page under the header, which the source swap rises (.source-motion,
+   utils/sourceMotion): its scale has to shrink towards the top rather than the
+   default centre. It is top-anchored and taller than the screen, so a centred
+   origin pushes the top back down by half the overshoot while the translate
+   pulls it up — the header rose 19px of the 32 it was given when the whole
+   column was the part, and the leave read as a zoom-out about the middle
+   instead of a departure upwards. AudioPlayerFull needs no such thing: its
+   moving element is exactly the viewport, so its centre and the screen's are
+   the same point. */
+.content-container > .swap-stack {
   transform-origin: 50% 0;
 }
 

@@ -49,12 +49,20 @@ const parts = (root) => [...root.querySelectorAll('.source-motion')].filter((el)
 // Starts the animations, or creates them paused (`held`) for playHeld. Each
 // new one is created before the one it replaces is cancelled: a browser that
 // cannot play it (no `linear()` easing) leaves the old one to finish.
-function animate(steps, timing, held) {
+// A part coming in may wait its turn (`data-rise-delay`, in ms): the header,
+// then the page under it, then the player, on the one spring. It holds its
+// start meanwhile (fill: backwards). Leaving, every part goes at once.
+function staggered(el, timing) {
+  const delay = Number(el.dataset.riseDelay) || 0;
+  return delay ? { ...timing, delay, fill: 'backwards' } : timing;
+}
+
+function animate(steps, timing, held, stagger = false) {
   const started = [];
   for (const [el, keyframes] of steps) {
     let animation;
     try {
-      animation = el.animate(keyframes, timing);
+      animation = el.animate(keyframes, stagger ? staggered(el, timing) : timing);
     } catch (error) {
       if (!(error instanceof TypeError)) throw error;
       return started;
@@ -96,21 +104,55 @@ function heading(root, to) {
 export function riseIn(root) {
   const timing = transitionTiming('--transition-spring');
   const from = end('--source-rise-from');
-  if (timing && from) animate(rising(root, from), timing, false);
+  if (timing && from) animate(rising(root, from), timing, false, true);
 }
+
+// The rise a view comes in on, unless its slot names its own token
+// (`data-rise-token`): the status card keeps the spring.
+const RISE = '--transition-source-rise';
 
 /** @enter of the `audio-content` swap: the parts coming in rise into place. */
 export function swapIn(root) {
-  const timing = transitionTiming('--transition-source-rise');
+  const timing = transitionTiming(root.dataset?.riseToken ?? RISE);
   const from = end('--source-rise-from');
   if (!timing || !from) return;
-  const held = animate(rising(root, from), timing, true);
+  const held = animate(rising(root, from), timing, true, true);
   // Vue's nextFrame: the parts rendered in its first frame join the others,
   // unless the view is already on its way out.
   requestAnimationFrame(() => {
-    if (!leaving.has(root)) held.push(...animate(rising(root, from), timing, true));
-    requestAnimationFrame(() => playHeld(held));
+    if (!leaving.has(root)) held.push(...animate(rising(root, from), timing, true, true));
+    requestAnimationFrame(() => {
+      playHeld(held);
+      if (!held.length) riseWhenRendered(root, from, timing);
+    });
   });
+}
+
+// How long a view coming in is waited for to render its parts.
+const RENDER_WAIT_MS = 3000;
+
+// A source whose code is still loading has no parts yet: its async chunk is
+// fetched on the first open after a reload, more than Vue's frame later, and
+// the page then showed with no rise at all. Its parts rise as soon as they are
+// in the document — a mutation is reported before the frame that would paint
+// them, so they are never drawn in place first.
+function riseWhenRendered(root, from, timing) {
+  const observer = new MutationObserver(() => {
+    if (leaving.has(root)) {
+      stop();
+      return;
+    }
+    const steps = rising(root, from);
+    if (!steps.length) return;
+    stop();
+    animate(steps, timing, false, true);
+  });
+  const timeout = setTimeout(() => stop(), RENDER_WAIT_MS);
+  function stop() {
+    observer.disconnect();
+    clearTimeout(timeout);
+  }
+  observer.observe(root, { childList: true, subtree: true });
 }
 
 /** @leave of the `audio-content` swap: the parts leaving rise away, held there until gone. */

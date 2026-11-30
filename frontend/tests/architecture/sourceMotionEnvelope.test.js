@@ -30,17 +30,34 @@ const styles = [
   read('components/audio/BrowserSourceViews.vue'),
 ].join('\n');
 
-/** The token the named export plays on: `transitionTiming('--transition-…')` in its body. */
+/** The token the named export plays on: `transitionTiming('--transition-…')` in its body,
+ *  or the module constant it falls back to (`transitionTiming(… ?? RISE)`). */
 function tokenOf(name) {
   const body = new RegExp(`export function ${name}\\b[\\s\\S]*?\\n}`).exec(motion)?.[0] ?? '';
-  return /transitionTiming\('(--transition-[\w-]+)'\)/.exec(body)?.[1] ?? null;
+  const literal = /transitionTiming\('(--transition-[\w-]+)'\)/.exec(body)?.[1];
+  if (literal) return literal;
+  const constant = /transitionTiming\([^)]*\?\?\s*(\w+)\)/.exec(body)?.[1];
+  if (!constant) return null;
+  return new RegExp(`const ${constant} = '(--transition-[\\w-]+)'`).exec(motion)?.[1] ?? null;
+}
+
+/** The swap slots that name their own rise: `{ classes, token }` per `data-rise-token`. */
+function riseOverrides() {
+  return SWAPPING.flatMap((file) => [...read(file).matchAll(/<div\b[^>]*data-rise-token="(--transition-[\w-]+)"[^>]*>/g)]
+    .map(([tag, token]) => ({ classes: (/class="([^"]*)"/.exec(tag)?.[1] ?? '').split(/\s+/).filter(Boolean), token })));
 }
 
 /** The `transform` durations declared by every rule whose selector ends on `selectorEnd`. */
 function envelopes(selectorEnd) {
+  return envelopeRules(selectorEnd).map(({ token }) => token);
+}
+
+/** The same, each with the selector that declares it. */
+function envelopeRules(selectorEnd) {
   return [...styles.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
     .filter(([, selector]) => selector.trim().endsWith(selectorEnd))
-    .flatMap(([, , body]) => [...body.matchAll(/transform\s+var\((--transition-[\w-]+)\)/g)].map((m) => m[1]));
+    .flatMap(([, selector, body]) => [...body.matchAll(/transform\s+var\((--transition-[\w-]+)\)/g)]
+      .map((m) => ({ selector: selector.trim(), token: m[1] })));
 }
 
 describe('the envelope of a source swap\'s rise', () => {
@@ -67,7 +84,17 @@ describe('the envelope of a source swap\'s rise', () => {
   });
 
   it('keeps an entering view as long as its rise in plays', () => {
-    expect(new Set(envelopes('.audio-content-enter-active'))).toEqual(new Set([tokenOf('swapIn')]));
+    // A slot that names its own rise has its own envelope, on that token; every
+    // other entering view rises on swapIn's own.
+    const overrides = riseOverrides();
+    expect(overrides.length).toBeGreaterThanOrEqual(1);
+    const rules = envelopeRules('.audio-content-enter-active');
+    const ownedBy = (rule) => overrides.find(({ classes }) => classes.some((c) => rule.selector.includes(`.${c}.`)));
+    for (const { classes, token } of overrides) {
+      const own = rules.filter((rule) => ownedBy(rule)?.classes === classes);
+      expect(own.map((rule) => rule.token), classes.join(' ')).toEqual([token]);
+    }
+    expect(new Set(rules.filter((rule) => !ownedBy(rule)).map((rule) => rule.token))).toEqual(new Set([tokenOf('swapIn')]));
   });
 
   it('keeps a leaving view as long as its rise out plays', () => {

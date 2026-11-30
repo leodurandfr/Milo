@@ -78,6 +78,32 @@ describe('useSourcePlaybackVisibility', () => {
     expect(api.displayed.value).toStrictEqual(EPISODE);
   });
 
+  it('has the pane from the first render when the source opens with something to draw', () => {
+    // Opened on a station or a paused track: the pane comes in with the page,
+    // not a second animation after it.
+    publish(store, PLAYING);
+    let opened;
+    const host = mount(defineComponent({
+      setup() {
+        opened = useSourcePlaybackVisibility('podcast', { content: () => EPISODE });
+        return () => h('div');
+      },
+    }));
+
+    expect(opened.shouldShowPlayer.value).toBe(true);
+    host.unmount();
+  });
+
+  it('slides in what arrives once the source is open, from a painted frame', async () => {
+    publish(store, PLAYING);
+    content.value = EPISODE;
+    await nextTick();
+    expect(api.shouldShowPlayer.value).toBe(false);
+
+    await settle();
+    expect(api.shouldShowPlayer.value).toBe(true);
+  });
+
   it('keeps the pane through a stop that leaves something to resume', async () => {
     publish(store, PLAYING);
     content.value = EPISODE;

@@ -64,11 +64,21 @@ export function useSourcePlaybackVisibility(source, { content }) {
     { immediate: true }
   );
 
+  // A source opened with something to draw already (a station, an episode, a
+  // paused track) has its pane from its first render: it comes in with the
+  // page, in the page's own rise, rather than sliding in a second animation
+  // after it, with the column beside it laid out again for it. What arrives
+  // once the source is open slides in.
+  let opening = true;
   watch(
     hasSomethingToShow,
     (present) => {
       if (!present) {
         shouldShowPlayer.value = false;
+        return;
+      }
+      if (opening) {
+        shouldShowPlayer.value = true;
         return;
       }
       // Two frames so the enter transition has a painted "before" to run from;
@@ -81,6 +91,7 @@ export function useSourcePlaybackVisibility(source, { content }) {
     },
     { immediate: true }
   );
+  opening = false;
 
   /** Wire to AudioPlayer's `@after-hide`. Guarded because a stop→replay inside
    *  the leave re-shows the pane, and clearing then would blank a live one. */

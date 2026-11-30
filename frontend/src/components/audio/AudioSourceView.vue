@@ -40,7 +40,8 @@
           <BluetoothSource />
         </div>
 
-        <div v-else-if="shouldShowSourceStatus" :key="contentKey" class="audio-source-slot source-status-container">
+        <div v-else-if="shouldShowSourceStatus" :key="contentKey" class="audio-source-slot source-status-container"
+          data-rise-token="--transition-spring">
           <AudioSourceStatus :source-type="currentSourceType" :display-state="displayState"
             :unavailable-reason="unavailableReason" :device-name="currentDeviceName"
             :is-disconnecting="isDisconnecting" @disconnect="handleDisconnect" @connect="handleConnect"
@@ -246,6 +247,14 @@ const contentKey = computed(() => {
    rise still under way goes on to its end through it. (The backdrop's own
    progressive reveal is a separate transition, see .lyrics-bg in
    LyricsView.vue.) */
+/* The status card ("Démarrage de…") keeps the spring rise a source view had:
+   a card, alone on the screen, that the short rise of a page made abrupt. Its
+   slot names the token (data-rise-token, read by swapIn); the transform here
+   is that rise's envelope. */
+.source-status-container.audio-content-enter-active {
+  transition: opacity var(--transition-source-enter), transform var(--transition-spring);
+}
+
 .lyrics-slot.audio-content-enter-active {
   transition: opacity var(--transition-in-out), transform var(--transition-source-rise);
 }
