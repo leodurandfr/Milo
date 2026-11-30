@@ -822,6 +822,8 @@ const RAW_EVENTS = [
   ['source', 'profiles_changed', spotifyStore.applyProfiles],
   // The last Milō update's banner, closed on another screen.
   ['programs', 'milo_update_notice_dismissed', updatesStore.markLastUpdateDismissed],
+  // Whether anything is offered on the update screen: the Settings dot.
+  ['programs', 'availability_changed', updatesStore.handleAvailabilityChanged],
 ];
 
 /**

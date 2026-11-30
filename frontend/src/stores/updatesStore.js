@@ -53,6 +53,10 @@ export const useUpdatesStore = defineStore('updates', () => {
   // True once the server has said where a Milō update stands: the boot screen
   // waits for it (bounded), so its first frame after is already the right one.
   const miloUpdateKnown = ref(false);
+  // Whether the update screen offers anything, local or on a satellite — the
+  // dot on Settings › Updates. The backend checks on its own (at boot, every
+  // six hours, after each update) and announces a change; null until it has.
+  const updateAvailable = ref(null);
 
   const satellites = ref(null); // null = not loaded, [] = loaded empty
   const satellitesError = ref(false);
@@ -198,6 +202,21 @@ export const useUpdatesStore = defineStore('updates', () => {
         ? { ...data.last_update, dismissed: true }
         : data.last_update;
     }
+  }
+
+  async function loadUpdateAvailability() {
+    const result = await apiCall.get('/api/programs/availability', {
+      category: 'updates',
+      message: 'Error reading whether an update is available',
+      checkStatus: true
+    });
+    if (result.ok) updateAvailable.value = result.data?.update_available ?? null;
+    return result.ok;
+  }
+
+  // programs/availability_changed
+  function handleAvailabilityChanged(event) {
+    updateAvailable.value = event.data?.update_available ?? null;
   }
 
   async function loadMiloUpdate() {
@@ -656,7 +675,9 @@ export const useUpdatesStore = defineStore('updates', () => {
   // Reconciles in-flight update flags so "updating" survives a reconnect/foreground.
   // Where a Milō update stands is read on every resync, the boot's included:
   // every screen draws it — a kiosk coming back from the update's reboot, a
-  // phone opened halfway through one — and its read costs nothing. The program
+  // phone opened halfway through one — and its read costs nothing. So does
+  // whether an update is offered, which the backend keeps (the Settings dot).
+  // The program
   // list costs an installed-version probe per program (and a GitHub read), so
   // it is only refetched once a view has loaded it.
   //
@@ -665,7 +686,7 @@ export const useUpdatesStore = defineStore('updates', () => {
   // it means UpdateManager already fetched them, which it only does when multiroom
   // is enabled — no second copy of the condition to keep in step.
   async function resync() {
-    const tasks = [loadMiloUpdate()];
+    const tasks = [loadMiloUpdate(), loadUpdateAvailability()];
     if (hasEverLoaded.value) tasks.push(loadLocalPrograms());
     if (satellites.value !== null) tasks.push(loadSatellites());
     return (await Promise.all(tasks)).every(Boolean);
@@ -683,6 +704,7 @@ export const useUpdatesStore = defineStore('updates', () => {
     miloUpdate,
     lastUpdate,
     miloUpdateKnown,
+    updateAvailable,
 
     // Computed
     satelliteByMacId,
@@ -703,6 +725,7 @@ export const useUpdatesStore = defineStore('updates', () => {
     startSatelliteCamillaUpdate,
     dismissRollbackNotice,
     markLastUpdateDismissed,
+    handleAvailabilityChanged,
     handleBackendLost,
 
     // Read helpers

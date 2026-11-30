@@ -5,7 +5,7 @@
 
 Every frame on `/ws` is an envelope `{category, type, origin, data, timestamp}`. `data` is the event's payload, described below; `origin` is its `source` field when it has one, else the category; `timestamp` is UTC seconds since the epoch. Besides these events the server sends `{"category": "system", "type": "ping", "timestamp": …}` every 30 seconds, with no `data`.
 
-75 `(category, type)` pairs. **Contracted** marks what Milo-Mac or Milo-iOS relies on: a change to it is listed under *API and integration changes* in the release notes. Everything else is **internal** and may change in any release. See [Integration](../integration.md#stability).
+76 `(category, type)` pairs. **Contracted** marks what Milo-Mac or Milo-iOS relies on: a change to it is listed under *API and integration changes* in the release notes. Everything else is **internal** and may change in any release. See [Integration](../integration.md#stability).
 
 | Event | Stability |
 |---|---|
@@ -84,6 +84,7 @@ Every frame on `/ws` is an envelope `{category, type, origin, data, timestamp}`.
 | [`programs/satellite_app_update_complete`](#programssatellite_app_update_complete) | internal |
 | [`programs/satellite_camilladsp_update_complete`](#programssatellite_camilladsp_update_complete) | internal |
 | [`programs/milo_update_notice_dismissed`](#programsmilo_update_notice_dismissed) | internal |
+| [`programs/availability_changed`](#programsavailability_changed) | internal |
 
 ## system
 
@@ -874,6 +875,14 @@ The banner of the last Milō update was closed, for every screen (PATCH /api/pro
 | Field | Type |
 |---|---|
 | `source` | "program_update" |
+
+### programs/availability_changed
+
+Whether the update screen offers at least one update — Milō, one of its dependencies, or a satellite's snapclient, app or CamillaDSP — sent when that answer changes. Checked a while after the backend starts, every six hours, after every update, and whenever the screen is read. `GET /api/programs/availability` answers the same.
+
+| Field | Type |
+|---|---|
+| `update_available` | boolean |
 
 ## Models
 

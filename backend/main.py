@@ -374,6 +374,8 @@ async def lifespan(app: FastAPI):
         # start. After snapcast_websocket, whose admissions spawn them: cut
         # first, an admission still running would spawn one into a set
         # nothing cancels any more.
+        # Before satellite_updates: its check reads the satellites.
+        ("update_availability", get_service("update_availability_service").cleanup),
         ("satellite_updates", get_service("satellite_update_service").cleanup),
         ("client_registry", client_registry_service.cleanup),
         ("volume", volume_service.cleanup),
@@ -536,6 +538,7 @@ programs_router = create_programs_router(
     update_service=update_service,
     satellite_update_service=get_service("satellite_update_service"),
     state_machine=state_machine,
+    update_availability=get_service("update_availability_service"),
 )
 app.include_router(programs_router)
 

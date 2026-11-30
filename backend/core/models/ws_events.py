@@ -1127,6 +1127,20 @@ class MiloUpdateNoticeDismissed(WsEvent):
     source: Literal["program_update"] = "program_update"
 
 
+class ProgramsAvailabilityChanged(WsEvent):
+    """Whether the update screen offers at least one update — Milō, one of its
+    dependencies, or a satellite's snapclient, app or CamillaDSP — sent when
+    that answer changes. Checked a while after the backend starts, every six
+    hours, after every update, and whenever the screen is read.
+    `GET /api/programs/availability` answers the same.
+
+    App.vue → updatesStore.updateAvailable, the dot on Settings › Updates.
+    """
+    CATEGORY = "programs"
+    TYPE = "availability_changed"
+    update_available: bool
+
+
 # How one update of a satellite ended — its app, its snapclient or its
 # CamillaDSP. `committed`: it runs what was pushed (for the app, the new version
 # ran HOLD_S without crashing and the satellite dropped the previous one).

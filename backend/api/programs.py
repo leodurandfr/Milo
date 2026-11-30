@@ -21,9 +21,11 @@ from backend.core.models.ws_events import (
     SatelliteUpdateProgress,
 )
 from backend.api.models import LastUpdatePatch, ProgramUpdateRequest
+from backend.core.updates.availability import read_satellite_rows
 
 if TYPE_CHECKING:
     from backend.core.state import AudioStateMachine
+    from backend.core.updates.availability import UpdateAvailabilityService
     from backend.core.updates.satellite import SatelliteUpdateService
     from backend.core.updates.update import UpdateService
 
@@ -69,6 +71,7 @@ def create_programs_router(
     update_service: "UpdateService",
     satellite_update_service: "SatelliteUpdateService",
     state_machine: "AudioStateMachine",
+    update_availability: Optional["UpdateAvailabilityService"] = None,
 ):
     """Router for local and satellite programs
 
@@ -76,6 +79,9 @@ def create_programs_router(
         update_service: Singleton service for version checks and updates
         satellite_update_service: Singleton service for satellite updates
         state_machine: AudioStateMachine for broadcasting events and deactivating active sources
+        update_availability: Whether any update is offered (the Settings dot);
+            told what the screen's reads found, and asked to check again once
+            an update ended
     """
     router = APIRouter(prefix="/api/programs", tags=["programs"])
 
@@ -256,6 +262,7 @@ def create_programs_router(
                     logger.error(f"Update {update_key} failed: {result.get('error', 'Update failed')}")
 
                 await state_machine.broadcast(_completion(result))
+                _availability_moved()
 
             except Exception as e:
                 logger.error(f"Update {update_key} failed: {e}")
@@ -267,6 +274,7 @@ def create_programs_router(
                     "detail": f"{type(e).__name__}: {e}",
                     "error": f"{type(e).__name__}: {e}",
                 }))
+                _availability_moved()
 
         return do_update
 
@@ -284,6 +292,12 @@ def create_programs_router(
     async def _announce_milo_complete(success: bool) -> None:
         _claims_moved()
         await state_machine.broadcast(ProgramUpdateComplete(program="milo", success=success))
+        _availability_moved()
+
+    def _availability_moved() -> None:
+        """An update ended: what the screen offers is read again."""
+        if update_availability is not None:
+            update_availability.recheck_soon()
 
     async def _end_session_of(program_key: str) -> None:
         """End the session of the source `program_key`'s daemon plays for, when
@@ -327,6 +341,8 @@ def create_programs_router(
 
         try:
             results = await update_service.get_all_program_status()
+            if update_availability is not None:
+                await update_availability.observe_programs(results)
             return {
                 "status": "success",
                 "programs": results,
@@ -367,6 +383,14 @@ def create_programs_router(
         update_service.forget_failed_checks()
         return await _all_programs()
 
+    @router.get("/availability")
+    async def get_availability():
+        """Whether the update screen offers at least one update, local or on a
+        satellite: null until the first check answered. The same answer as
+        the `programs/availability_changed` event."""
+        available = update_availability.update_available if update_availability is not None else None
+        return {"status": "success", "update_available": available}
+
     @router.get("/milo/update")
     async def get_milo_update():
         """Where an update of Milō itself stands (`milo_update`), and how the last one ended (`last_update`).
@@ -405,31 +429,7 @@ def create_programs_router(
         GitHub carries `check_failed` / `camilladsp_check_failed: true`.
         """
         try:
-            # Fetch all data in parallel: satellite discovery + cached version lookups
-            # Online satellites, plus the ones that hold an app push they did
-            # not take: a failure must not vanish with the unit it is about.
-            satellites_task = satellite_service.list_satellites()
-            snapclient_task = update_service.get_latest_github_version("multiroom")
-            payload_task = satellite_service.get_client_payload_version()
-            version_task = satellite_service.get_server_version()
-
-            camilladsp_task = update_service.get_latest_github_version("camilladsp")
-
-            satellites, snapclient_github, server_payload, server_version, camilladsp_github = (
-                await asyncio.gather(
-                    satellites_task, snapclient_task, payload_task, version_task, camilladsp_task
-                )
-            )
-
-            # A read that failed offers nothing and says so, by the rule the
-            # local rows follow (`VersionService.get_program_status`): without
-            # `check_failed` the two rows read "up to date" while the local
-            # Multiroom row, fed by the same read, says it could not ask.
-            snapclient_check_failed = snapclient_github.get("status") != "success"
-            camilladsp_check_failed = camilladsp_github.get("status") != "success"
-            latest_version = None if snapclient_check_failed else snapclient_github.get("version")
-            camilladsp_latest = None if camilladsp_check_failed else camilladsp_github.get("version")
-
+            satellites = await read_satellite_rows(update_service, satellite_service)
             for satellite in satellites:
                 mac = satellite.get("mac_id")
                 # In-flight update flags, keyed to the same active_updates entries
@@ -438,36 +438,8 @@ def create_programs_router(
                 satellite["updating"] = f"satellite_{mac}" in active_updates
                 satellite["app_updating"] = f"satellite_app_{mac}" in active_updates
                 satellite["camilladsp_updating"] = f"satellite_camilladsp_{mac}" in active_updates
-
-                # Not "is the target newer": the server now sends a version
-                # below the installed one too — ending a trial of an unvalidated
-                # release, or following a manifest rolled back. Asking only
-                # about newer leaves such a satellite reading "up to date" with
-                # a disabled button and no way back.
-                online = satellite.get("online", False)
-                satellite["latest_version"] = latest_version
-                satellite["check_failed"] = snapclient_check_failed
-                satellite["update_available"] = online and bool(latest_version) and (
-                    satellite.get("snapclient_version") != latest_version
-                )
-                # Displayed and decided are two different values. The row
-                # shows the server's own version string — the same numbering as
-                # its row, because both halves ship from one commit — while the
-                # button is lit by the payload, the fingerprint of the
-                # `milo-client/` tree the tarball actually carries. Most
-                # releases never touch that directory, and deciding on the
-                # displayed version lit the button across the whole fleet for a
-                # byte-identical push every time.
-                satellite["server_version"] = server_version
-                satellite["app_update_available"] = (
-                    bool(server_payload) and satellite.get("app_payload") != server_payload
-                )
-                # CamillaDSP update
-                satellite["camilladsp_latest_version"] = camilladsp_latest
-                satellite["camilladsp_check_failed"] = camilladsp_check_failed
-                satellite["camilladsp_update_available"] = online and bool(camilladsp_latest) and (
-                    satellite.get("camilladsp_version") != camilladsp_latest
-                )
+            if update_availability is not None:
+                await update_availability.observe_satellites(satellites)
 
             return {
                 "status": "success",

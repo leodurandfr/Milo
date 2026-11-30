@@ -269,6 +269,11 @@ def _create_service(name: str) -> Any:
             satellite_update_service=get_service("satellite_update_service"),
             settings_service=get_service("settings_service")
         ),
+        "update_availability_service": lambda: _import("backend.core.updates", "UpdateAvailabilityService")(
+            update_service=get_service("update_service"),
+            satellite_update_service=get_service("satellite_update_service"),
+            state_machine=get_service("audio_state_machine"),
+        ),
         "satellite_update_service": lambda: _import("backend.core.updates", "SatelliteUpdateService")(
             snapcast_service=get_service("snapcast_service"),
             client_registry_service=get_service("client_registry_service"),
@@ -683,5 +688,7 @@ async def initialize_services() -> None:
 
         # Start periodic hostname conflict re-check after the boot check completed
         hostname_conflict_service.start_periodic()
+        # The update check, whose first read waits for the boot to settle
+        get_service("update_availability_service").start()
 
     _init_task = asyncio.create_task(init_async())

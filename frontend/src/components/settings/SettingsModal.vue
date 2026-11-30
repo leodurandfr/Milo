@@ -54,7 +54,10 @@
               <ListItemButton v-for="row in section.rows" :key="row.view"
                 :title="t(row.titleKey)" action="caret" @click="push(row.view)">
                 <template #icon>
-                  <span class="settings-tile" v-html="SETTINGS_ICONS[row.icon]"></span>
+                  <span class="settings-tile-frame">
+                    <span class="settings-tile" v-html="SETTINGS_ICONS[row.icon]"></span>
+                    <span v-if="row.view === 'updates' && updatesStore.updateAvailable" class="settings-tile__dot"></span>
+                  </span>
                 </template>
               </ListItemButton>
             </div>
@@ -174,6 +177,7 @@ import { useMultiroomStore } from '@/stores/multiroomStore';
 import { useSnapcastStore } from '@/stores/snapcastStore';
 import { useMacLinkStore } from '@/stores/macLinkStore';
 import { useRadioStore } from '@/stores/radioStore';
+import { useUpdatesStore } from '@/stores/updatesStore';
 import { useNavigationStack } from '@/composables/useNavigationStack';
 import { useLeftScreenRefusal } from '@/composables/useLeftScreenRefusal';
 import { useViewTransition } from '@/composables/useViewTransition';
@@ -235,6 +239,7 @@ const multiroomStore = useMultiroomStore();
 const snapcastStore = useSnapcastStore();
 const macLinkStore = useMacLinkStore();
 const radioStore = useRadioStore();
+const updatesStore = useUpdatesStore();
 
 // Inject modal refs: the scroller (scroll el) and the navigation height writer.
 const modalContentRef = inject('modalContentRef', null);
@@ -870,6 +875,43 @@ onMounted(async () => {
 .settings-tile :deep(svg) {
   display: block;
   fill: currentColor;
+}
+
+/* The home rows' icon slot lets the dot overhang it: the tile carries the
+   slot's rounded corners itself (border-radius: inherit, which also follows
+   the slot's mobile radius), so nothing else needs the clip. */
+.settings-nav-grid :deep(.list-item-button__icon) {
+  overflow: visible;
+}
+
+/* Positions the dot over the tile, filling the icon slot as the tile does. */
+.settings-tile-frame {
+  position: relative;
+  display: flex;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+}
+
+.settings-tile-frame .settings-tile {
+  border-radius: inherit;
+}
+
+/* An update is offered (updatesStore.updateAvailable). Centred on the tile's
+   rounded corner, half over the tile and half over the row: 2 px out from the
+   box puts its centre 3 px in, on the corner's arc at both radii (12 px,
+   8 px on mobile). */
+.settings-tile__dot {
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--color-brand);
+  /* A ring of the row's own background (the inset row), cutting the dot out
+     of the tile's corner. */
+  box-shadow: 0 0 0 2px var(--color-inset);
 }
 
 /* Override SectionCard's default 16px gap to 24px for the denser home grid */
