@@ -75,5 +75,22 @@ const { isMobile } = useIsMobile();
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
+  text-wrap: balance;
+}
+
+/* Beside the column the player narrows (AudioSourceLayout), the name is broken
+   at the width it has with the player there, whether it is or not: its lines
+   stay the same when the player comes and goes, instead of re-wrapping under
+   the eye as the column changes width. That width, from the layout's own
+   variables: the screen less the frame's gutters and the player's place, half
+   of it less the grid's gap, less the cover, the tile's gap and its padding
+   (212 px on the kiosk). Without the player the name leaves the rest of the
+   tile empty. Not on a phone, where the player is a bar and the column keeps
+   its width. 100vw counts a scrollbar the layout does not: exact on the kiosk,
+   which hides them, and a scrollbar wider in a desktop browser that shows one. */
+@media not ((max-aspect-ratio: 4/3) and (max-width: 1023px)) {
+  .tile-name {
+    max-width: calc((100vw - 2 * var(--layout-gutter, 0px) - var(--audio-player-wrapper-width, 0px) - var(--space-02)) / 2 - 64px - 2 * var(--space-03));
+  }
 }
 </style>
