@@ -920,8 +920,17 @@ class SpotifySource(BaseAudioSource):
         2026-08-03), with TimeoutStopSec=5 as a backstop.
 
         A /player/stop failure must NOT block the service stop — log + continue.
+
+        The library closes first: /player/stop ends go-librespot's session, which
+        cancels the browser reads still in flight and answers each with a 500, a
+        refusal logged at warning. Closed first, the reads are cut on Milō's side
+        and end as SpotifyStopped, at info (measured 2026-11-30 16:47:54: four
+        `GET /library/artists answered 500` and one `POST /token` for a home
+        loading 0.4 s after Spotify was selected). /player/stop goes through
+        `self._http`, not the library's session.
         """
         await self.end_session(EndReason.SOURCE_SWITCH)
+        await self._library.close()
         result = await self._send_api_command("stop")
         if not result.get("success"):
             self._logger.warning(

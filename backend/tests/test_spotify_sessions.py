@@ -1210,6 +1210,29 @@ async def test_a_track_load_line_heard_while_the_source_stops_leaves_no_banner(w
     assert not banners or banners[-1] == "error_cleared"
 
 
+async def test_the_library_closes_before_the_daemon_is_told_to_stop(world, monkeypatch):
+    """POST /player/stop ends go-librespot's session, and go-librespot answers
+    500 to every library read still in flight. Each of those is a refusal
+    logged at warning in errors.log: measured 2026-11-30 16:47:54, a home
+    loading when Radio was selected back. With the library closed first, those
+    reads are cut on Milō's side and end as "Spotify stopped", at info."""
+    close = world.source._library.close
+    posted_at_close = []
+
+    async def close_and_note():
+        posted_at_close.append([command for command, _ in world.daemon.posted])
+        await close()
+
+    monkeypatch.setattr(world.source._library, "close", close_and_note)
+
+    await world.leave()
+    await world.idle()
+
+    assert "stop" in [command for command, _ in world.daemon.posted]
+    assert posted_at_close, "the stop never closed the library"
+    assert "stop" not in posted_at_close[0]
+
+
 # === Another device of the account ===
 
 @pytest.fixture
