@@ -504,6 +504,61 @@ class TestStationImage:
 
         assert response.headers["content-type"] == "application/octet-stream"
 
+    def test_a_browser_asking_a_size_gets_the_rendition(self, client, station_data, tmp_path):
+        """A grid asks for the size it draws at and is handed the small WebP,
+        not the 1024 px original it would decode for a 200 px card."""
+        image = tmp_path / "logo.webp"
+        image.write_bytes(b"original")
+        station_data.image_manager.get_image_path = Mock(return_value=image)
+        station_data.image_manager.as_thumbnail = AsyncMock(return_value=b"small")
+
+        response = client.get("/api/radio/images/logo.webp?size=250",
+                              headers={"Accept": "image/webp,*/*"})
+
+        assert response.status_code == 200
+        assert response.content == b"small"
+        assert response.headers["content-type"] == "image/webp"
+        station_data.image_manager.as_thumbnail.assert_awaited_once_with("logo.webp", 256)
+
+    def test_a_size_past_every_rendition_serves_the_original(self, client, station_data, tmp_path):
+        image = tmp_path / "logo.webp"
+        image.write_bytes(b"original")
+        station_data.image_manager.get_image_path = Mock(return_value=image)
+        station_data.image_manager.as_thumbnail = AsyncMock(return_value=b"small")
+
+        response = client.get("/api/radio/images/logo.webp?size=900",
+                              headers={"Accept": "image/webp,*/*"})
+
+        assert response.content == b"original"
+        station_data.image_manager.as_thumbnail.assert_not_awaited()
+
+    def test_a_caller_without_webp_keeps_the_whole_jpeg_whatever_the_size(
+        self, client, station_data, tmp_path
+    ):
+        """The apps read no WebP: the size is for browsers, and their JPEG
+        rendition stays the whole image."""
+        image = tmp_path / "logo.webp"
+        image.write_bytes(b"original")
+        station_data.image_manager.get_image_path = Mock(return_value=image)
+        station_data.image_manager.as_thumbnail = AsyncMock(return_value=b"small")
+
+        response = client.get("/api/radio/images/logo.webp?size=250", headers={"Accept": "*/*"})
+
+        assert response.headers["content-type"] == "image/jpeg"
+        station_data.image_manager.as_thumbnail.assert_not_awaited()
+
+    def test_a_rendition_that_fails_serves_the_original(self, client, station_data, tmp_path):
+        image = tmp_path / "logo.webp"
+        image.write_bytes(b"original")
+        station_data.image_manager.get_image_path = Mock(return_value=image)
+        station_data.image_manager.as_thumbnail = AsyncMock(side_effect=OSError("boom"))
+
+        response = client.get("/api/radio/images/logo.webp?size=250",
+                              headers={"Accept": "image/webp,*/*"})
+
+        assert response.status_code == 200
+        assert response.content == b"original"
+
     def test_the_upload_is_served_immutable(self, client, station_data, tmp_path):
         """The filename is a fresh uuid per save, so the content behind a given
         name never changes and the kiosk should not re-request it."""

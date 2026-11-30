@@ -202,6 +202,8 @@ class ImageManager:
             # ever come looking for it. Leaving it behind would put one orphan
             # per deleted station in the directory, which nothing sweeps.
             file_path.with_suffix(self.JPEG_SUFFIX).unlink(missing_ok=True)
+            for size in self.THUMBNAIL_SIZES:
+                self._thumbnail_path(file_path, size).unlink(missing_ok=True)
             self.logger.info(f"Image deleted: {filename}")
             return True
         return False
@@ -257,6 +259,65 @@ class ImageManager:
             await write_bytes_atomically(cached, content)
         except OSError as e:
             self.logger.warning(f"Could not keep JPEG rendition {cached.name}: {e}")
+
+        return content
+
+    # The sizes a grid asks for (`?size=` on the image route). A favorites grid
+    # draws a station at ~200 CSS px, 250 device px on the kiosk, and decoding
+    # the stored 1024 px image there cost the Pi ~16 times the pixels it shows,
+    # 23 times over on the Radio's opening. Kept beside the original, as the
+    # JPEG rendition is, under `<stem>.<size>.webp`.
+    THUMBNAIL_SIZES = (256, 512)
+
+    @classmethod
+    def thumbnail_size(cls, requested: int) -> Optional[int]:
+        """The smallest rendition at least `requested` px wide, or None: the original."""
+        return next((size for size in cls.THUMBNAIL_SIZES if requested <= size), None)
+
+    @staticmethod
+    def _thumbnail_path(source_path: Path, size: int) -> Path:
+        return source_path.with_name(f"{source_path.stem}.{size}.webp")
+
+    async def as_thumbnail(self, filename: str, size: int) -> Optional[bytes]:
+        """The image at most `size` px on a side, as WebP, made once and kept.
+
+        None when there is no such image, when the original is no larger than
+        `size` (the original serves), or when it cannot be made.
+        """
+        source_path = self.get_image_path(filename)
+        if source_path is None:
+            return None
+
+        cached = self._thumbnail_path(source_path, size)
+        if cached.exists():
+            try:
+                async with aiofiles.open(cached, "rb") as f:
+                    kept = await f.read()
+                if kept:
+                    return kept
+            except OSError as e:
+                self.logger.warning(f"Unreadable thumbnail {cached.name}: {e}")
+
+        def _convert() -> Optional[bytes]:
+            try:
+                with Image.open(source_path) as image:
+                    if max(image.size) <= size:
+                        return None
+                    image.thumbnail((size, size), Image.Resampling.LANCZOS)
+                    return encode_webp(image)
+            except Exception as e:
+                self.logger.error(f"Thumbnail failed for {filename} at {size}: {e}")
+                return None
+
+        # PIL is synchronous; the event loop also answers the WebSocket.
+        content = await asyncio.to_thread(_convert)
+        if content is None:
+            return None
+
+        try:
+            await write_bytes_atomically(cached, content)
+        except OSError as e:
+            self.logger.warning(f"Could not keep thumbnail {cached.name}: {e}")
 
         return content
 

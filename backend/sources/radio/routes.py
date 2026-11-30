@@ -21,7 +21,7 @@ from fastapi.responses import FileResponse, Response
 from backend.api.source_dependency import make_source_dependency
 from backend.sources.radio.genres import VALID_GENRES
 from backend.sources.radio import radiofrance
-from backend.sources.radio.data import RadioWriteFailed, StationRefused
+from backend.sources.radio.data import ImageManager, RadioWriteFailed, StationRefused
 from backend.sources.radio.source import RadioSource
 from backend.sources.radio.models import (
     PlayStationRequest,
@@ -421,6 +421,11 @@ async def remove_custom_station(
 async def get_station_image(
     request: Request,
     filename: str,
+    size: Optional[int] = Query(
+        None, ge=1, le=4096,
+        description="Width the caller draws the image at, in device pixels: a smaller "
+                    "WebP rendition when one covers it (browsers only)",
+    ),
     source: RadioSource = Depends(get_source)
 ) -> Response:
     """
@@ -469,7 +474,21 @@ async def get_station_image(
             "Content-Disposition": f"inline; filename={filename}",
         }
 
-        if media_type == "image/webp" and "image/webp" not in request.headers.get("accept", ""):
+        accepts_webp = "image/webp" in request.headers.get("accept", "")
+
+        # A grid's thumbnail. WebP callers only: the JPEG path below is the
+        # apps', which ask for no size and get the whole image as before.
+        thumbnail_size = ImageManager.thumbnail_size(size) if size else None
+        if media_type == "image/webp" and accepts_webp and thumbnail_size:
+            try:
+                thumbnail = await source.station_data.image_manager.as_thumbnail(filename, thumbnail_size)
+            except Exception as e:
+                logger.warning("Thumbnail raised for %s: %s", filename, e)
+                thumbnail = None
+            if thumbnail:
+                return Response(content=thumbnail, media_type="image/webp", headers=headers)
+
+        if media_type == "image/webp" and not accepts_webp:
             # Broad on purpose. This is a fallback path, and its whole value is
             # that it cannot make things worse than not having it: whatever PIL,
             # the filesystem or a future refactor throws, an image route has no

@@ -29,3 +29,24 @@ export function getFaviconUrl(faviconUrl) {
     .replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
   return `/api/radio/favicon?url=${encoded}`;
 }
+
+// The width, in CSS px, a station image is drawn at, at most, by the views that
+// draw it small: the favorites grid's card and a list row's logo.
+export const STATION_IMAGE_CSS_PX = { grid: 200, row: 64 };
+
+/**
+ * `getFaviconUrl`, asking an uploaded station image (`/api/radio/images/…`) for
+ * the size it is drawn at: the backend serves a WebP rendition no larger than
+ * needed instead of the stored 1024 px original, whose decode cost the kiosk
+ * ~16 times the pixels a grid card shows. External logos go through the proxy
+ * unchanged. The player, which draws the image large, keeps getFaviconUrl.
+ *
+ * @param {string} faviconUrl
+ * @param {number} cssPx - The width the caller draws it at, in CSS px
+ */
+export function getStationImageUrl(faviconUrl, cssPx) {
+  const url = getFaviconUrl(faviconUrl);
+  if (!url.startsWith('/api/radio/images/')) return url;
+  const dpr = typeof window === 'undefined' ? 1 : window.devicePixelRatio || 1;
+  return `${url}?size=${Math.ceil(cssPx * dpr)}`;
+}

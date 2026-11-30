@@ -2,7 +2,7 @@
   <!-- "image" variant: Image only for favorites grid -->
   <div v-if="variant === 'image'" v-press class="station-image-wrapper" @click="$emit('click')">
     <LazyImage
-      :src="getFaviconUrl(station.favicon)"
+      :src="getStationImageUrl(station.favicon, STATION_IMAGE_CSS_PX.grid)"
       :fallback-name="station.name"
       :alt="station.name"
       priority="high"
@@ -23,7 +23,7 @@
     :class="['station-row', { playing: isPlaying }]" @click="$emit('click')">
     <template #icon>
       <LazyImage
-        :src="getFaviconUrl(station.favicon)"
+        :src="getStationImageUrl(station.favicon, STATION_IMAGE_CSS_PX.row)"
         :fallback-name="station.name"
         alt=""
         lazy
@@ -55,7 +55,7 @@ import { getTranslatedGenreName } from '@/constants/musicGenres';
 import LoadingSpinner from '@/components/ui/LoadingSpinner.vue';
 import LazyImage from '@/components/ui/LazyImage.vue';
 import ListItemButton from '@/components/ui/ListItemButton.vue';
-import { getFaviconUrl } from '@/utils/faviconUrl';
+import { getStationImageUrl, STATION_IMAGE_CSS_PX } from '@/utils/faviconUrl';
 
 const { getCurrentLanguage } = useI18n();
 
