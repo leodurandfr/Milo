@@ -121,17 +121,20 @@ function settle() {
 
 // A new width moves the items: measured again at once. Only the width — the
 // list also grows when a reveal adds items, and answering that at once would
-// cut the reveal's animation short.
+// cut the reveal's animation short. The first measure is the observer's first
+// report too, which comes once the page is laid out and before it is painted:
+// measured from onMounted, in the middle of the home mounting, each clip laid
+// the half-built page out on its own (~200 ms of forced layout, on the Pi).
 let resizes = null;
 let width = 0;
 onMounted(() => {
-  settle();
   resizes = new ResizeObserver(([entry]) => {
     const now = entry.contentRect.width;
     // Zero: taken out of the document, which moved nothing.
     if (!now || (now === width && !owed)) return;
+    const first = width === 0;
     width = now;
-    if (owed) {
+    if (owed || first) {
       owed = false;
       settle();
     } else if (props.hasMore) {

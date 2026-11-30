@@ -41,26 +41,29 @@
             </div>
           </section>
 
-          <!-- Spotify's own shelves, in its order and under its titles. -->
-          <section v-for="shelf in home.shelves" :key="shelf.id" class="section">
-            <SpotifySectionTitle :title="shelf.artist?.name || shelf.title || ''"
-              :overline="shelf.overline || ''" :image="shelf.artist?.image || ''"
-              :linked="shelf.items.length >= columns" @open="$emit('show-section', shelf)" />
-            <SpotifyShelfRow :items="shelf.items" @select="$emit('select', $event)" />
+          <!-- Spotify's own shelves, in its order and under its titles, then
+               the account's library: its saved albums and followed artists as
+               shelves, its playlists as grids. Mounted a few sections at a
+               time, the next ones as the page scrolls toward them. -->
+          <section v-for="section in visibleSections" :key="section.id" class="section">
+            <template v-if="section.kind === 'shelf'">
+              <SpotifySectionTitle :title="section.shelf.artist?.name || section.shelf.title || ''"
+                :overline="section.shelf.overline || ''" :image="section.shelf.artist?.image || ''"
+                :linked="section.shelf.items.length >= columns" @open="$emit('show-section', section.shelf)" />
+              <SpotifyShelfRow :items="section.shelf.items" @select="$emit('select', $event)" />
+            </template>
+            <template v-else-if="section.kind === 'library'">
+              <SpotifySectionTitle :title="section.shelf.title" :overline="t('spotify.libraryOverline')" library
+                :linked="section.shelf.items.length >= columns" @open="$emit('show-section', section.shelf)" />
+              <SpotifyShelfRow :items="section.shelf.items.slice(0, SHELF_ITEMS)" @select="$emit('select', $event)" />
+            </template>
+            <template v-else>
+              <SpotifySectionTitle :title="section.title" :overline="t('spotify.libraryOverline')" library />
+              <SpotifyPlaylistGrid :items="section.items" :state-key="`rows:${section.key}`"
+                @select="$emit('select', { ...$event, kind: 'playlist' })" />
+            </template>
           </section>
-
-          <!-- The account's library: its saved albums and followed artists as
-               shelves, then its playlists as grids. -->
-          <section v-for="shelf in libraryShelves" :key="shelf.id" class="section">
-            <SpotifySectionTitle :title="shelf.title" :overline="t('spotify.libraryOverline')" library
-              :linked="shelf.items.length >= columns" @open="$emit('show-section', shelf)" />
-            <SpotifyShelfRow :items="shelf.items.slice(0, SHELF_ITEMS)" @select="$emit('select', $event)" />
-          </section>
-          <section v-for="section in librarySections" :key="section.key" class="section">
-            <SpotifySectionTitle :title="section.title" :overline="t('spotify.libraryOverline')" library />
-            <SpotifyPlaylistGrid :items="section.items" :state-key="`rows:${section.key}`"
-              @select="$emit('select', { ...$event, kind: 'playlist' })" />
-          </section>
+          <div v-if="hasMoreSections" ref="sentinelRef" aria-hidden="true" />
         </div>
       </Transition>
     </div>
@@ -72,6 +75,7 @@ import { computed, watch } from 'vue';
 import { useI18n } from '@/services/i18n';
 import { useSpotifyStore } from '@/stores/spotifyStore';
 import { useCardGridColumns } from '@/composables/useCardGridColumns';
+import { useRenderWindow } from '@/composables/useRenderWindow';
 import MessageContent from '@/components/ui/MessageContent.vue';
 import SpotifyShelfRow from '../SpotifyShelfRow.vue';
 import SpotifySectionTitle from '../SpotifySectionTitle.vue';
@@ -115,6 +119,23 @@ const librarySections = computed(() => {
     { key: 'followed', title: t('spotify.followedPlaylists'), items: p.followed },
   ].filter((section) => section.items.length > 0);
 });
+
+// Every section under the shortcuts, in the page's order. The whole home is a
+// few hundred cards and as many covers: mounted at once, it held the kiosk's
+// main thread ~650 ms (up to 1 s) the moment it arrived, measured on the Pi. A
+// few sections fill the screen; the next ones mount as the page scrolls toward
+// them, and going back to the home finds again those it had (useRenderWindow).
+const SECTIONS_CHUNK = 2;
+const sections = computed(() => {
+  if (!home.value) return [];
+  return [
+    ...home.value.shelves.map((shelf) => ({ id: `shelf:${shelf.id}`, kind: 'shelf', shelf })),
+    ...libraryShelves.value.map((shelf) => ({ id: shelf.id, kind: 'library', shelf })),
+    ...librarySections.value.map((section) => ({ ...section, id: `grid:${section.key}`, kind: 'grid' })),
+  ];
+});
+const { visible: visibleSections, hasMore: hasMoreSections, sentinelRef } =
+  useRenderWindow(sections, { key: 'homeSections', chunk: SECTIONS_CHUNK });
 
 // The library answers once the daemon is signed in — the audio state names the
 // account a moment before that (a start, a profile switch): it loads then, and

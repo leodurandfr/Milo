@@ -109,6 +109,76 @@ describe('spotifyStore', () => {
     expect(store.contexts).toEqual({});
   });
 
+  it('keeps the home across a stop, for the same account coming back, without asking again', async () => {
+    publish({ details: details() });
+    apiCall.get.mockResolvedValueOnce(ok(HOME));
+    await store.loadHome();
+
+    publishState(unified, { source: 'none', details: null });
+    await nextTick();
+    expect(store.home).not.toBeNull();
+
+    publish({ details: details() });
+    await nextTick();
+    await store.loadHome();
+
+    expect(store.home).not.toBeNull();
+    expect(homeLocales()).toHaveLength(1);
+  });
+
+  it('drops the home kept across a stop when another account signs in', async () => {
+    publish({ details: details() });
+    apiCall.get.mockResolvedValueOnce(ok(HOME));
+    await store.loadHome();
+
+    publishState(unified, { source: 'none', details: null });
+    await nextTick();
+    publish({ details: details({ account: 'guest' }) });
+    await nextTick();
+
+    expect(store.home).toBeNull();
+  });
+
+  it('reads a kept home again once it is old, showing the old one meanwhile', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      publish({ details: details() });
+      apiCall.get.mockResolvedValueOnce(ok(HOME));
+      await store.loadHome();
+
+      vi.setSystemTime(Date.now() + 11 * 60 * 1000);
+      let answer;
+      apiCall.get.mockReturnValueOnce(new Promise((resolve) => { answer = resolve; }));
+      const reading = store.loadHome();
+      expect(store.home).toEqual(HOME);
+
+      answer(ok({ ...HOME, liked_songs_uri: 'y' }));
+      await reading;
+      expect(homeLocales()).toHaveLength(2);
+      expect(store.home.liked_songs_uri).toBe('y');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('asks nothing of a stopped daemon on a language change, and reads the kept home at the next sign-in', async () => {
+    publish({ details: details() });
+    apiCall.get.mockResolvedValueOnce(ok(HOME));
+    await store.loadHome();
+    publishState(unified, { source: 'none', details: null });
+    await nextTick();
+
+    i18n.currentLanguage.value = 'portuguese';
+    await nextTick();
+    expect(homeLocales()).toHaveLength(1);
+
+    publish({ details: details() });
+    await nextTick();
+    await store.loadHome();
+    expect(homeLocales()).toEqual(['en', 'pt-PT']);
+    i18n.currentLanguage.value = 'english';
+  });
+
   it("drops the last account's home still in flight, and loads the next account's", async () => {
     publish({ details: details() });
     let answerOwner;
@@ -150,6 +220,7 @@ describe('spotifyStore', () => {
   });
 
   it("asks for Spotify's home in the interface language, and again when it changes", async () => {
+    publish({ details: details() });
     i18n.currentLanguage.value = 'french';
     apiCall.get.mockResolvedValue(ok(HOME));
     await store.loadHome();

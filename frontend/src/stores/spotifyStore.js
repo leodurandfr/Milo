@@ -98,10 +98,19 @@ export const useSpotifyStore = defineStore('spotify', () => {
   const homeError = ref(null);
   // Moved by a change of account: a home asked before it is the last one's.
   let homeGeneration = 0;
+  // The account the home was read for, and when: it outlives a stop of the
+  // source, so opening Spotify again shows it at once instead of waiting
+  // 1-3 s for Spotify's answer, and is read again behind it once older than
+  // HOME_FRESH_MS.
+  let homeAccount = null;
+  let homeReadAt = 0;
+  const HOME_FRESH_MS = 10 * 60 * 1000;
 
   async function loadHome({ force = false } = {}) {
-    if (homeLoading.value || (home.value && !force)) return;
+    if (homeLoading.value) return;
+    if (home.value && !force && Date.now() - homeReadAt < HOME_FRESH_MS) return;
     const generation = homeGeneration;
+    const reading = account.value;
     homeLoading.value = true;
     const result = await apiCall.get(`${BASE}/home`, {
       // Spotify titles its shelves in the language asked for.
@@ -118,6 +127,8 @@ export const useSpotifyStore = defineStore('spotify', () => {
     }
     homeError.value = null;
     home.value = result.data;
+    homeAccount = reading;
+    homeReadAt = Date.now();
   }
 
   // =========================================================================
@@ -554,12 +565,16 @@ export const useSpotifyStore = defineStore('spotify', () => {
 
   // Another account's library: nothing loaded for the last one still holds.
   // Synchronous, so the home view asking for the next account's library always
-  // finds it cleared, never cleared after it asked.
+  // finds it cleared, never cleared after it asked. The home alone outlives a
+  // stop (no account): it is dropped when an account other than its own signs in.
   watch(account, (now, before) => {
     if (now === before) return;
     homeGeneration += 1;
     homeLoading.value = false;
-    home.value = null;
+    if (now !== null && now !== homeAccount) {
+      home.value = null;
+      homeAccount = null;
+    }
     homeError.value = null;
     contexts.value = {};
     contextErrors.value = {};
@@ -574,8 +589,11 @@ export const useSpotifyStore = defineStore('spotify', () => {
 
   // Another interface language: the shelves and the artist pages are titled
   // in the last one.
+  // A home kept across a stop is only marked stale: with no account signed in
+  // there is no daemon to ask, and the next sign-in reads it again.
   watch(i18n.currentLanguage, () => {
-    if (home.value) loadHome({ force: true });
+    if (home.value && account.value) loadHome({ force: true });
+    else homeReadAt = 0;
     forgetArtists();
   });
 
