@@ -400,11 +400,14 @@ else
     done
 fi
 # configure maps localstatedir to ${prefix}/var once --prefix is given, and the
-# unit's StateDirectory= only creates /var/lib/bluealsa.
+# unit's StateDirectory= only creates /var/lib/bluealsa. grep reads to the end,
+# never -q: under this script's pipefail, -q quitting at the match kills strings
+# with SIGPIPE, which failed the first check on a right binary and passed the
+# second on a wrong one (measured 2026-11-30); check() discards the output.
 check "bluealsa stores under /var/lib/bluealsa" \
-      "strings -a '${ROOT%/}/usr/bin/bluealsa' | grep -qx /var/lib/bluealsa"
+      "strings -a '${ROOT%/}/usr/bin/bluealsa' | grep -x /var/lib/bluealsa"
 check "bluealsa has no /usr/var path" \
-      "command -v strings && [ -f '${ROOT%/}/usr/bin/bluealsa' ] && ! strings -a '${ROOT%/}/usr/bin/bluealsa' | grep -q /usr/var"
+      "command -v strings && [ -f '${ROOT%/}/usr/bin/bluealsa' ] && ! strings -a '${ROOT%/}/usr/bin/bluealsa' | grep /usr/var"
 # fdk-aac's license is GPL-incompatible and bluealsa links libbluetooth (GPL),
 # so a bluealsa built with AAC is not redistributable: the image ships without
 # it, and milo-bluealsa-aac builds it on the unit at BlueALSA's first start. A

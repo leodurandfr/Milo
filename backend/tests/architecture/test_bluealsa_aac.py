@@ -23,6 +23,7 @@ Doctrine note: every extractor asserts its own output is non-trivial first.
 import configparser
 import re
 import shlex
+import subprocess
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -109,6 +110,64 @@ def test_the_build_runs_the_script_and_only_bluealsa_starts_it():
     exec_start = unit["Service"]["ExecStart"]
     assert exec_start == "/usr/local/bin/milo-bluealsa-aac"
     assert (REPO_ROOT / "rootfs" / exec_start.lstrip("/")).is_file()
+
+
+# Past any pipe buffer, so a reader quitting early leaves the writer blocked.
+_FILLER = "".join(f"symbol_{i}\n" for i in range(400_000))
+assert len(_FILLER) > 4 * 1024 * 1024
+
+
+def _has_aac(tmp_path: Path, ldd_out: str, strings_out: str) -> int:
+    """Run the script's own has_aac() under its own `set -euo pipefail`, with
+    ldd and strings stubbed to print the given text."""
+    text = SCRIPT.read_text()
+    match = re.search(r"^has_aac\(\) \{\n.*?^\}\n", text, re.S | re.M)
+    assert match and "strings" in match.group(0), "has_aac() not found in milo-bluealsa-aac"
+    assert "set -euo pipefail" in text
+    stubs = tmp_path / "bin"
+    stubs.mkdir()
+    for name, out in (("ldd", ldd_out), ("strings", strings_out)):
+        (tmp_path / f"{name}.out").write_text(out)
+        stub = stubs / name
+        stub.write_text(f'#!/bin/sh\ncat "{tmp_path}/{name}.out"\n')
+        stub.chmod(0o755)
+    probe = f'set -euo pipefail\n{match.group(0)}has_aac /usr/bin/bluealsa\n'
+    env = {"PATH": f"{stubs}:/usr/bin:/bin"}
+    return subprocess.run(["bash", "-c", probe], env=env, check=False).returncode
+
+
+def test_has_aac_answers_yes_for_an_aac_build_under_pipefail(tmp_path):
+    """A `grep -q` exits at the match, the writer still holding output dies of
+    SIGPIPE, pipefail says no, and the unit rebuilds at every BlueALSA start
+    (measured on the server's AAC build, 2026-11-30). The real strings writes
+    as it scans; the stub writes at once, so it must hold more than a pipe
+    does (256 kB with the Pi 5's 16 kB pages, 1 MB with 64 kB ones)."""
+    strings_out = "/var/lib/bluealsa\n" + _FILLER
+    ldd_out = "\tlibfdk-aac.so.2 => /lib/aarch64-linux-gnu/libfdk-aac.so.2 (0x0)\n"
+    assert _has_aac(tmp_path, ldd_out, strings_out) == 0
+
+
+def test_has_aac_answers_no_without_fdk_or_with_the_old_storage_path(tmp_path):
+    filler = _FILLER
+    fdk = "\tlibfdk-aac.so.2 => /lib/aarch64-linux-gnu/libfdk-aac.so.2 (0x0)\n"
+    (tmp_path / "a").mkdir()
+    (tmp_path / "b").mkdir()
+    assert _has_aac(tmp_path / "a", "\tlibsbc.so.1 => /lib/libsbc.so.1 (0x0)\n",
+                    "/var/lib/bluealsa\n" + filler) != 0
+    assert _has_aac(tmp_path / "b", fdk, "/usr/var/lib/bluealsa\n" + filler) != 0
+
+
+_STRINGS_INTO_GREP_Q = re.compile(r"\bstrings\b[^\n|]*\|\s*!?\s*grep\s+-[A-Za-z]*q")
+
+
+def test_no_strings_output_is_cut_short_by_grep_q():
+    """Both files run under pipefail, and strings writes as it scans: a grep -q
+    after it answers by SIGPIPE, not by what the binary holds. inspect-image.sh
+    then failed a right bluealsa and passed one storing under /usr/var."""
+    for path in (SCRIPT, INSPECT):
+        text = path.read_text()
+        assert "pipefail" in text and "strings -a" in text, path
+        assert not _STRINGS_INTO_GREP_Q.findall(text), path
 
 
 def test_the_image_carries_no_fdk_aac_and_no_marker():

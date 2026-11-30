@@ -46,10 +46,13 @@ CONFIGURE_FLAGS=(
 
 # A bluealsa that already decodes AAC from the right storage path (built by
 # hand, or a run cut after its install) needs no build: only the marker.
+# grep reads to the end, never -q: under pipefail, -q quitting at the first
+# match kills strings with SIGPIPE (141) and turns a yes into a no — measured
+# on the server's AAC build, which this then rebuilt at every BlueALSA start.
 has_aac() {
     local bin="$1"
-    ldd "$bin" 2>/dev/null | grep -q 'libfdk-aac\.so' \
-        && strings -a "$bin" | grep -qx /var/lib/bluealsa
+    ldd "$bin" 2>/dev/null | grep 'libfdk-aac\.so' >/dev/null \
+        && strings -a "$bin" | grep -x /var/lib/bluealsa >/dev/null
 }
 
 write_marker() {
