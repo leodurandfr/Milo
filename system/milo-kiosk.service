@@ -57,6 +57,14 @@ Environment=WLR_XCURSOR_SIZE=24
 Environment=MILO_UI_SCALE=1
 Environment=MILO_ACCEPT_LANG=en
 EnvironmentFile=-/var/lib/milo/kiosk.env
+# Development only: extra Chromium switches for measuring the kiosk itself,
+# typically MILO_KIOSK_DEBUG_FLAGS=--remote-debugging-port=9222 (the DevTools
+# protocol, bound to 127.0.0.1), written by hand and read at the next kiosk start.
+# Absent on a unit in use, so the kiosk runs exactly the switches below. Expanded
+# unbraced on ExecStart: systemd splits it at whitespace, and empty it adds no
+# argument at all. Never a sandbox switch (test_kiosk_keeps_the_chromium_sandbox).
+Environment=MILO_KIOSK_DEBUG_FLAGS=
+EnvironmentFile=-/var/lib/milo/kiosk-debug.env
 ExecStartPre=/usr/local/bin/milo-kiosk-zoom
 
 # Launch Cage with Chromium in kiosk mode
@@ -94,6 +102,7 @@ ExecStart=/usr/bin/cage -- /usr/bin/chromium \
   --ignore-gpu-blocklist \
   --enable-gpu-rasterization \
   --enable-zero-copy \
+  $MILO_KIOSK_DEBUG_FLAGS \
   --app=http://localhost
 
 Restart=always

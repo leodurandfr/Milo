@@ -46,6 +46,10 @@ WRITERS = {
 # Env files a unit reads that the backend does not write, with the reason.
 WRITTEN_ELSEWHERE = {
     "/etc/environment": "the OS's own file, owned by pam_env and the base image",
+    "/var/lib/milo/kiosk-debug.env": (
+        "development only: extra Chromium switches a developer writes by hand to "
+        "measure the kiosk (its DevTools port), absent on a unit in use"
+    ),
 }
 
 

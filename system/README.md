@@ -35,7 +35,7 @@ This directory contains all systemd service files for the Milo Audio System. The
 - **Dependencies**: `Wants=` + `After=` milo-readiness.service, `Requires=` seatd.service
 - **Startup**: Enabled by the image for a first boot, then enabled or disabled by `milo-apply-hardware` for the screen the unit is given
 - **Restart**: `Restart=always`, from 3 s to 2 min over ten steps (`RestartSteps=`, `RestartMaxDelaySec=`), so a screen declared but unplugged no longer restarts cage every 3 s; a restart the backend asks for (a new interface scale) starts over at 3 s
-- **Notes**: Controls tty1, conflicts with getty@tty1. Loads `http://localhost`, which shows the rescue page while the backend does not answer. Reads `/var/lib/milo/kiosk.env`, written by the backend: the interface scale (`MILO_UI_SCALE`, applied by `milo-kiosk-zoom`) and the language Chromium hands pages (`MILO_ACCEPT_LANG`, passed to `--accept-lang`: the language the rescue page speaks when no backend came up to say it)
+- **Notes**: Controls tty1, conflicts with getty@tty1. Loads `http://localhost`, which shows the rescue page while the backend does not answer. Reads `/var/lib/milo/kiosk.env`, written by the backend: the interface scale (`MILO_UI_SCALE`, applied by `milo-kiosk-zoom`) and the language Chromium hands pages (`MILO_ACCEPT_LANG`, passed to `--accept-lang`: the language the rescue page speaks when no backend came up to say it). Also reads `/var/lib/milo/kiosk-debug.env` when present, written by hand only: `MILO_KIOSK_DEBUG_FLAGS`, extra Chromium switches for measuring the kiosk (its DevTools port)
 
 ### Audio Source Services (Managed Dynamically)
 
