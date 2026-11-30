@@ -438,8 +438,21 @@
     /* Leave-specific transitions (easeIn: accelerates away) */
     --transition-fast-leave: 200ms var(--easeInCubic);
     --transition-normal-leave: 300ms var(--easeInCubic);
+    /* A source view leaving (the status card, the last source's page): short,
+       so the two views overlap, both drawn, as little as possible while the
+       next one comes in. */
+    --transition-source-leave: 120ms var(--easeInCubic);
+    /* A source view coming in: a short fade, and its parts rising into place
+       on an ease without overshoot (utils/sourceMotion). It rose on the 1.28 s
+       spring, which kept the page moving for over a second after it showed. */
+    --transition-source-enter: 250ms var(--easeOutCubic);
+    --transition-source-rise: 500ms cubic-bezier(0.2, 0, 0, 1);
 
     --transition-in-out: 250ms cubic-bezier(0.5, 0, 0.1, 1);
+    /* The desktop player arriving or leaving beside the content, and the content
+       column sliding over to make room: one curve for both, so they move as one,
+       and no spring (an overshoot read as the column wobbling). */
+    --transition-player-slide: 600ms cubic-bezier(0.2, 0, 0, 1);
 
     /* A height closing over clipped content: slow off the mark, so the content's
        own fade (--transition-fast) is over before the clip edge reaches it. */
@@ -1290,15 +1303,15 @@
    mounted, and the classes on it, until the rise has finished. */
 .audio-content-enter-active {
     transition:
-        opacity var(--transition-normal),
-        transform var(--transition-spring);
+        opacity var(--transition-source-enter),
+        transform var(--transition-source-rise);
     z-index: 1;
 }
 
 .audio-content-leave-active {
     transition:
-        opacity var(--transition-fast-leave),
-        transform var(--transition-fast-leave);
+        opacity var(--transition-source-leave),
+        transform var(--transition-source-leave);
     z-index: 0;
 }
 
@@ -1313,8 +1326,8 @@
 }
 
 /* Where the rise starts and ends, read from JS (utils/sourceMotion). It is a
-   Web Animation of the transform alone, on the compositor, on the spring in and
-   the fast leave out — the opacity above rides its own, quicker curve. It was a
+   Web Animation of the transform alone, on the compositor, on the source rise in
+   and the source leave out — the opacity above rides its own, quicker curve. It was a
    class and an inherited custom property switched at the slot, which restyled
    the whole page under it at every step of every swap. */
 :root {

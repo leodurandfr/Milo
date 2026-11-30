@@ -783,16 +783,11 @@ function onTouchEnd(e) {
     width: calc(var(--audio-player-wrapper-width) - var(--space-06));
   }
 
-  .audio-player-enter-active {
-    transition:
-      transform var(--transition-spring-slow),
-      opacity 0.4s ease-out;
-  }
-
+  .audio-player-enter-active,
   .audio-player-leave-active {
     transition:
-      transform 0.6s cubic-bezier(0.5, 0, 0, 1),
-      opacity 0.6s cubic-bezier(0.5, 0, 0, 1);
+      transform var(--transition-player-slide),
+      opacity var(--transition-player-slide);
   }
 
   .audio-player-enter-from {

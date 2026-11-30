@@ -209,7 +209,7 @@ async function openInNavigation(event, payload) {
    an answer to a tap, and the navigation does not fade out under it. The
    transform only declares the envelope of the rise inside (.source-motion). */
 .browser-source > .browser-player.audio-content-enter-active {
-  transition: opacity var(--transition-fast), transform var(--transition-spring);
+  transition: opacity var(--transition-fast), transform var(--transition-source-rise);
 }
 
 /* The navigation's own box, which the source's layout fills. */

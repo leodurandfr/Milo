@@ -240,14 +240,14 @@ const contentKey = computed(() => {
 
 /* Lyrics fades in/out over the source on one symmetric curve rather than the
    shared normal-in/fast-out pair. On opening, LyricsView's body — marked
-   `.source-motion`, unlike its blurred backdrop — rises with the shared spring
+   `.source-motion`, unlike its blurred backdrop — rises with the shared rise
    (swapIn); the transform here only declares that envelope, so Vue keeps the
    enter classes until the rise ends. Closing is a plain fade (no swapOut): a
    rise still under way goes on to its end through it. (The backdrop's own
    progressive reveal is a separate transition, see .lyrics-bg in
    LyricsView.vue.) */
 .lyrics-slot.audio-content-enter-active {
-  transition: opacity var(--transition-in-out), transform var(--transition-spring);
+  transition: opacity var(--transition-in-out), transform var(--transition-source-rise);
 }
 .lyrics-slot.audio-content-leave-active {
   transition: opacity var(--transition-in-out);

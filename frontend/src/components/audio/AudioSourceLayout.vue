@@ -418,7 +418,13 @@ const mobilePlayerPadding = computed(() => `${props.playerMobileHeight}px`)
   background: var(--gradient-source-spotify);
 }
 
-/* Content container: animates width to make space for player */
+/* Content container: animates width to make space for player, on the
+   player's own curve (--transition-player-slide), never a spring. A width in
+   motion lays the column out again at every frame; the 1.28 s spring, overshoot
+   included, held the player's arrival at ~25 fps beside the Spotify home on
+   the Pi. On this curve it runs at 54-60 of 72 frames in 1.2 s; the rest is the
+   player's blur and glass and the screen colour filter (each removed, measured:
+   72 of 72). */
 .content-container {
   /* How far a row may run past this column, into the frame's side space and
      no further: the frame's padding plus the column's own margin, 8% of the
@@ -437,7 +443,7 @@ const mobilePlayerPadding = computed(() => `${props.playerMobileHeight}px`)
   gap: var(--space-06);
   flex-shrink: 0;
   touch-action: pan-y;
-  transition: width 0.6s cubic-bezier(0.5, 0, 0, 1);
+  transition: width var(--transition-player-slide);
   /* The source swap rises this element (.source-motion, utils/sourceMotion),
      and its scale has to shrink towards the top rather than the default
      centre. This column is top-anchored and taller than the screen,
@@ -461,7 +467,6 @@ const mobilePlayerPadding = computed(() => `${props.playerMobileHeight}px`)
   --content-solid-end: var(--content-bleed-end);
   --content-fade-end: var(--space-09);
   width: calc(100% - var(--audio-player-wrapper-width));
-  transition: width var(--transition-spring);
 }
 
 /* Inner wrapper for content transition */
@@ -487,9 +492,9 @@ const mobilePlayerPadding = computed(() => `${props.playerMobileHeight}px`)
   position: sticky;
   top: 0;
   transition:
-    width 0.6s cubic-bezier(0.5, 0, 0, 1),
-    padding-left 0.6s cubic-bezier(0.5, 0, 0, 1),
-    opacity 0.6s cubic-bezier(0.5, 0, 0, 1);
+    width var(--transition-player-slide),
+    padding-left var(--transition-player-slide),
+    opacity var(--transition-player-slide);
   pointer-events: none;
 }
 
@@ -498,10 +503,6 @@ const mobilePlayerPadding = computed(() => `${props.playerMobileHeight}px`)
   max-width: var(--audio-player-wrapper-width);
   padding-left: var(--space-06); /* 32px spacing (animated with width) */
   opacity: 1;
-  transition:
-    width var(--transition-spring),
-    padding-left var(--transition-spring),
-    opacity 0.4s ease-out;
   pointer-events: all;
 }
 
@@ -532,21 +533,20 @@ const mobilePlayerPadding = computed(() => `${props.playerMobileHeight}px`)
 /* Anchor: fixed, so it neither scrolls nor takes a slot in the layout's flex
    row. It sits where the NavigationHeader rests, which is what the button
    stands in for once the header has scrolled away. The X offset tracks the
-   content column on the same two curves .content-container uses for its width,
-   so pill and content move together when the player opens or closes. */
+   content column on the curve .content-container uses for its width, so pill
+   and content move together when the player opens or closes. */
 .scroll-top-anchor {
   position: fixed;
   top: calc(var(--space-07) + var(--screen-inset));
   left: 50%;
   z-index: 3;
   transform: translateX(-50%);
-  transition: transform 0.6s cubic-bezier(0.5, 0, 0, 1);
+  transition: transform var(--transition-player-slide);
   pointer-events: none;
 }
 
 .scroll-top-anchor.has-player {
   transform: translateX(calc(-50% - var(--audio-player-wrapper-width) / 2));
-  transition: transform var(--transition-spring);
 }
 
 .scroll-top-button {

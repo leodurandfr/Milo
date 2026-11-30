@@ -3,7 +3,7 @@ import { transitionTiming } from '@/utils/transitionTiming';
 
 // The rise a source swap gives the parts a view marks `.source-motion` — its
 // content, never the box that clips it — played as one transform animation
-// per part on the compositor: up from --source-rise-from on the spring as a
+// per part on the compositor: up from --source-rise-from on --transition-source-rise as a
 // view comes in, on to --source-rise-to as it leaves. The swap's transition
 // itself only fades the slot (`audio-content`, design-system.css); these are
 // its hooks. They were a class and an inherited custom property switched at the
@@ -101,7 +101,7 @@ export function riseIn(root) {
 
 /** @enter of the `audio-content` swap: the parts coming in rise into place. */
 export function swapIn(root) {
-  const timing = transitionTiming('--transition-spring');
+  const timing = transitionTiming('--transition-source-rise');
   const from = end('--source-rise-from');
   if (!timing || !from) return;
   const held = animate(rising(root, from), timing, true);
@@ -116,7 +116,7 @@ export function swapIn(root) {
 /** @leave of the `audio-content` swap: the parts leaving rise away, held there until gone. */
 export function swapOut(root) {
   leaving.add(root);
-  const timing = transitionTiming('--transition-fast-leave');
+  const timing = transitionTiming('--transition-source-leave');
   const to = end('--source-rise-to');
   if (!timing || !to) return;
   const held = animate(heading(root, to), { ...timing, fill: 'forwards' }, true);
