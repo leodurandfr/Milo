@@ -22,7 +22,9 @@ from backend.sources.spotify.catalog import (
     SEARCH_TYPES, artist_page, artist_shelf_seeds, followed_artists, head_artist_shelves, home_shelves, is_mine,
     library_sections, liked_songs_uri, normalize_playlist, saved_albums, search_results,
 )
-from backend.sources.spotify.library import SpotifyLibraryError, SpotifyNoSession, SpotifyUnavailable
+from backend.sources.spotify.library import (
+    SpotifyLibraryError, SpotifyNoSession, SpotifyUnavailable, unavailable_level,
+)
 from backend.sources.spotify.models import ITEM_URI, ActiveProfileRequest, AddTracksRequest
 from backend.sources.spotify.source import SpotifySource
 
@@ -39,15 +41,16 @@ def setup_spotify_routes(source_provider) -> APIRouter:
 
 
 @contextlib.asynccontextmanager
-async def _library_errors(context: str, unavailable_level: int = logging.WARNING):
+async def _library_errors(context: str, level: int = logging.WARNING):
     """Nobody signed in (or the daemon down) is a state the browser shows: 409,
-    logged at warning. A daemon that answered and refused is a failure: 503."""
+    logged at warning (info when the source stopped under it). A daemon that
+    answered and refused is a failure: 503."""
     try:
         yield
     except HTTPException:
         raise
     except SpotifyUnavailable as exc:
-        logger.log(unavailable_level, f"{context}: {exc}")
+        logger.log(unavailable_level(exc, level), f"{context}: {exc}")
         raise HTTPException(status_code=409, detail=str(exc))
     except SpotifyLibraryError as exc:
         logger.error(f"{context}: {exc}")
@@ -131,7 +134,7 @@ async def _library_listing(read, what: str) -> List[Dict[str, Any]]:
         log(f"Spotify home: {exc}; no {what} shown")
         return []
     except SpotifyUnavailable as exc:
-        logger.warning(f"Spotify home: {exc} while reading the {what}; none shown")
+        logger.log(unavailable_level(exc), f"Spotify home: {exc} while reading the {what}; none shown")
         return []
 
 
@@ -307,7 +310,7 @@ async def get_context_cover(uri: str, source: SpotifySource = Depends(get_source
     if source.account is None:
         logger.debug("Spotify cover: nobody is signed in")
         raise HTTPException(status_code=409, detail="Spotify is not signed in")
-    async with _library_errors("Spotify cover", unavailable_level=logging.DEBUG):
+    async with _library_errors("Spotify cover", level=logging.DEBUG):
         cover = await source.library.cover(uri)
     if cover is None:
         logger.debug("Spotify cover: nothing to draw one from")

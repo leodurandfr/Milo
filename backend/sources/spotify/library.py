@@ -48,6 +48,20 @@ class SpotifyUnavailable(Exception):
     """The daemon is not running, or nobody is signed in to it right now."""
 
 
+class SpotifyStopped(SpotifyUnavailable):
+    """The source stopped under the request: Milō closed the session it was
+    sent on (a source switch while the browser was loading). Nothing failed and
+    nothing was unreachable, so it is logged at info, never as a problem
+    (measured 2026-11-30 15:44: a switch back to Radio 1 s after Spotify was
+    selected read as "Spotify is not reachable" in errors.log)."""
+
+
+def unavailable_level(exc: BaseException, otherwise: int = logging.WARNING) -> int:
+    """The level an unavailable Spotify is logged at: `otherwise`, but never
+    above info for a stop Milō made itself."""
+    return min(logging.INFO, otherwise) if isinstance(exc, SpotifyStopped) else otherwise
+
+
 class SpotifyNoSession(SpotifyUnavailable):
     """The daemon holds no session (go-librespot's 204): nobody is signed in,
     or the session is being rebuilt — a transfer to another device tears it
@@ -120,10 +134,11 @@ class SpotifyLibrary:
                 await asyncio.sleep(self.SESSION_POLL_S)
 
     async def _request_once(self, method: str, path: str, **kwargs: Any) -> Any:
-        if self._http is None or self._api_url is None:
+        http = self._http
+        if http is None or self._api_url is None:
             raise SpotifyUnavailable("Spotify is not running")
         try:
-            async with self._http.request(method, f"{self._api_url}{path}", **kwargs) as resp:
+            async with http.request(method, f"{self._api_url}{path}", **kwargs) as resp:
                 if resp.status == 204:
                     raise SpotifyNoSession("Spotify is not signed in")
                 if resp.status >= 400:
@@ -132,11 +147,14 @@ class SpotifyLibrary:
                     return await resp.json()
                 return None
         except (aiohttp.ClientConnectionError, asyncio.TimeoutError) as e:
+            if http.closed:
+                # Cut mid-request by close(): the source stopped, Milō's doing.
+                raise SpotifyStopped("Spotify stopped") from e
             # Refused, or cut mid-request by a daemon restart (a profile switch).
             raise SpotifyUnavailable("Spotify is not reachable") from e
         except RuntimeError as e:
-            # The session closed under the request: the source stopped.
-            raise SpotifyUnavailable("Spotify stopped") from e
+            # The session was already closed when the request was sent.
+            raise SpotifyStopped("Spotify stopped") from e
 
     async def playlists(self) -> List[Dict[str, Any]]:
         """The whole rootlist, in library order."""
@@ -284,7 +302,7 @@ class SpotifyLibrary:
         answer, None."""
         internet = self._internet
         if internet is None or internet.closed:
-            raise SpotifyUnavailable("Spotify stopped")
+            raise SpotifyStopped("Spotify stopped")
         token = token or await self.token()
         try:
             async with internet.get(
@@ -296,6 +314,8 @@ class SpotifyLibrary:
                     raise SpotifyLibraryError(f"Spotify's {what} service answered {resp.status}", resp.status)
                 return await resp.json(content_type=None)
         except (aiohttp.ClientError, asyncio.TimeoutError, ValueError) as e:
+            if internet.closed:
+                raise SpotifyStopped("Spotify stopped") from e
             raise SpotifyLibraryError(f"Spotify's {what} service unreachable: {type(e).__name__}") from e
 
     async def home(self, locale: str) -> Dict[str, Any]:
@@ -333,12 +353,14 @@ class SpotifyLibrary:
             raise SpotifyLibraryError("Spotify's artist service answered no view")
         english_view = view if english else rest[0]
         if isinstance(english_view, BaseException) or not isinstance(english_view, dict):
-            logger.warning(f"Spotify artist page in English unavailable: {english_view}; no monthly listeners")
+            logger.log(unavailable_level(english_view),
+                       f"Spotify artist page in English unavailable: {english_view}; no monthly listeners")
             listeners = None
         else:
             listeners = monthly_listeners(english_view)
         if isinstance(releases, BaseException) or not isinstance(releases, dict):
-            logger.warning(f"Spotify discography unavailable: {releases}; the page keeps its popular releases")
+            logger.log(unavailable_level(releases),
+                       f"Spotify discography unavailable: {releases}; the page keeps its popular releases")
             return view, None, None, listeners
         latest = latest_release_uri(releases)
         return view, releases, (await self.read_release_type(latest) if latest else None), listeners
@@ -352,7 +374,7 @@ class SpotifyLibrary:
             try:
                 listing = await self._request("GET", "/context/tracks", params={"uri": uri})
             except (SpotifyUnavailable, SpotifyLibraryError) as e:
-                logger.warning(f"Spotify latest release unread: {e}")
+                logger.log(unavailable_level(e), f"Spotify latest release unread: {e}")
                 return None
             if listing.get("ready"):
                 entries = listing.get("tracks") or []
@@ -375,7 +397,7 @@ class SpotifyLibrary:
         try:
             token = await self.token()
         except SpotifyUnavailable as exc:
-            logger.warning(f"Spotify artists: {exc}; their shelves keep plain titles")
+            logger.log(unavailable_level(exc), f"Spotify artists: {exc}; their shelves keep plain titles")
             return {}
         answers = await asyncio.gather(*(
             self._spotify_service(ARTIST_METADATA_URL.format(gid=spotify_gid(artist_id)), {}, "artist metadata",
@@ -385,7 +407,7 @@ class SpotifyLibrary:
         summaries: Dict[str, Dict[str, Optional[str]]] = {}
         for artist_id, answer in zip(ids, answers):
             if isinstance(answer, (SpotifyLibraryError, SpotifyUnavailable)):
-                logger.warning(f"Spotify artist {artist_id}: {answer}; its shelf keeps a plain title")
+                logger.log(unavailable_level(answer), f"Spotify artist {artist_id}: {answer}; its shelf keeps a plain title")
                 continue
             if isinstance(answer, BaseException):
                 raise answer
@@ -436,7 +458,7 @@ class SpotifyLibrary:
                 "profile",
             )
         except (SpotifyUnavailable, SpotifyLibraryError) as e:
-            logger.warning(f"Spotify profile unavailable: {e}")
+            logger.log(unavailable_level(e), f"Spotify profile unavailable: {e}")
             return None
         if not isinstance(profile, dict) or not profile.get("name"):
             logger.warning("Spotify profile answer without a name, ignored")
