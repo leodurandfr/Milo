@@ -630,6 +630,7 @@ class MpvController:
         *,
         start_s: Optional[float] = None,
         user_agent: Optional[str] = None,
+        cookie: Optional[str] = None,
         mode: str,
     ) -> Optional[int]:
         """Load `url` and return the playlist entry id mpv gave it.
@@ -639,7 +640,9 @@ class MpvController:
         per-file option: one command lands at the right second (measured on mpv
         0.40), no wait-then-seek. `user_agent` rides the same way, so it holds
         for this entry only and the next load is back on mpv's default (also
-        measured on 0.40). mpv wants the index slot once options follow, and
+        measured on 0.40). `cookie` (`name=value`) rides the same way, as the
+        entry's `http-header-fields` (measured 2026-12-02: sent on that load,
+        gone from the next). mpv wants the index slot once options follow, and
         reads it for `insert-at` alone.
 
         Returns:
@@ -649,6 +652,9 @@ class MpvController:
         # would cut it in two and hand mpv a stray option.
         if user_agent is not None and "," in user_agent:
             raise ValueError(f"user_agent cannot carry a comma: {user_agent!r}")
+        # A line break would end the header and start another.
+        if cookie is not None and ("\r" in cookie or "\n" in cookie):
+            raise ValueError(f"cookie cannot carry a line break: {cookie!r}")
         if not await self._prepare_load(url, quiet=mode in ("append", "insert-next")):
             return None
         options = []
@@ -656,6 +662,11 @@ class MpvController:
             options.append(f"start={start_s}")
         if user_agent is not None:
             options.append(f"user-agent={user_agent}")
+        if cookie is not None:
+            # `%n%` quotes the n bytes after it, so the header's colon, space
+            # and `=` reach mpv as one value.
+            header = f"Cookie: {cookie}"
+            options.append(f"http-header-fields=%{len(header.encode())}%{header}")
         args = [url, mode, -1, ",".join(options)] if options else [url, mode]
         response = await self._send_command("loadfile", *args)
 

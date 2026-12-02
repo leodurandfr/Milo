@@ -18,7 +18,7 @@ from backend.core.models.ws_events import SourceErrorReason
 import re
 from dataclasses import dataclass, field, replace
 from typing import Dict, Any, List, Optional
-from urllib.parse import quote
+from urllib.parse import quote, urlparse
 
 from pydantic import BaseModel
 
@@ -35,7 +35,9 @@ from backend.sources.radio.data import StationDataService
 from backend.sources.radio.logos import StationLogos, TrackCovers
 from backend.sources.radio import radiofrance
 from backend.sources.radio.playlist import is_playlist_url, resolve_stream_url
-from backend.sources.radio.stream_agent import agent_for
+from backend.sources.radio.inband_memory import InbandMemory
+from backend.sources.radio.stream_access import Access, StreamAccess
+from backend.sources.radio.stream_agent import splicing_domain
 from backend.sources.radio.shazam import RecognitionQuota, ShazamRecognitionService
 from backend.shared.mpv_audio_source import MpvAudioSource, MpvSession
 from backend.sources.radio.browser_api import RadioBrowserAPI
@@ -49,6 +51,12 @@ from backend.shared.network import describe_network_error
 # starts once that feed has named a song.
 _INBAND_POLL_TICKS = 4
 _SHAZAM_GRACE_TICKS = 8
+# The grace of a station remembered as sending titles (inband_memory.py): a
+# tune can open on an intro that carries none (about 20 s on Generations,
+# measured 2026-12-02; Infomaniak's spliced ads run 15-30 s), and the fallback
+# must not start under it. Past this much sound without a title, the station is
+# taken to have stopped naming its songs: it is forgotten and Shazam starts.
+_KNOWN_INBAND_GRACE_TICKS = 60
 
 # Consecutive empty in-band polls (once in-band has been seen) after which a
 # stale pinned title is cleared. A brief gap between tracks keeps the last
@@ -192,6 +200,9 @@ class RadioSession(MpvSession):
     radiofrance_failing_since: Optional[float] = None
     radiofrance_outage_reported: bool = False
     radiofrance_malformed_reported: bool = False
+    # What mpv was tuned with on a host that plays an intro to a listener it
+    # does not know (stream_access.py); None elsewhere.
+    access: Optional[Access] = None
 
 
 class RadioSource(MpvAudioSource):
@@ -278,13 +289,17 @@ class RadioSource(MpvAudioSource):
         # Resolves cover art for in-band tracks (which carry no artwork) from
         # their artist/title via the iTunes Search API.
         self._artwork = ArtworkResolver(self._settings_service)
-        # Station id → whether its in-band titles read "Title - Artist", as the
-        # cover lookup last proved it (see _resolve_inband_artwork). Kept across
-        # sessions: a station keeps its order, so only its first song after a
-        # backend start is read the default way. A station proved
-        # "Artist - Title" is kept too, so a song the station's own order finds
-        # nothing for is still read that way.
-        self._inband_title_first: Dict[str, bool] = {}
+        # The stations seen to send in-band titles, and whether each reads
+        # "Title - Artist" as the cover lookup last proved it (see
+        # _resolve_inband_artwork). Kept across sessions and restarts: a
+        # station keeps its order, so only its first song ever is read the
+        # default way, and one proved "Artist - Title" is kept too, so a song
+        # the station's own order finds nothing for is still read that way.
+        self._inband = InbandMemory()
+        # How each Infomaniak stream host knows a listener - by agent (AIS9) or
+        # by its cookie (IcecastSC) - and the cookie: tuned that way, a host
+        # skips the intro it plays to a listener it does not know.
+        self._stream_access = StreamAccess()
 
         # Radio France's own now-playing, read for the Radio France stations.
         self._radiofrance = radiofrance.RadioFranceClient()
@@ -294,6 +309,8 @@ class RadioSource(MpvAudioSource):
         await self._station_data.initialize()
         await self._logos.initialize()
         await self._covers.initialize()
+        await self._inband.load()
+        await self._stream_access.load()
         self._logger.info("Radio station data initialized")
         return await super().initialize()
 
@@ -320,7 +337,8 @@ class RadioSource(MpvAudioSource):
             self._shazam = ShazamRecognitionService(
                 settings_service=self._settings_service,
                 quota=self._shazam_quota,
-                on_track_changed=self._on_shazam_track_changed
+                on_track_changed=self._on_shazam_track_changed,
+                stream_access=self._stream_access.known,
             )
 
             if not await self._attach_mpv():
@@ -423,10 +441,16 @@ class RadioSource(MpvAudioSource):
         # Shazam fallback from starting at all.
         self._start_radiofrance(session)
 
+        # A host not known yet is asked first (one connection, headers only).
+        access = await self._stream_access.access_for(session.stream_url)
+        if splicing_domain(session.stream_url) is not None:
+            session.access = access
+
         async def load():
             if await self._mpv_ready() and await self._set_mpv_pause(False):
                 return await self._mpv.loadfile(
-                    session.stream_url, user_agent=agent_for(session.stream_url), mode="replace",
+                    session.stream_url, user_agent=access.agent,
+                    cookie=access.cookie, mode="replace",
                 )
             return None
 
@@ -457,6 +481,7 @@ class RadioSource(MpvAudioSource):
         """Shazam listens to the session's stream: it stops with it."""
         if self._shazam:
             await self._shazam.stop()
+        self._report_no_title(session)
 
     async def _handle_stop_playback(self) -> Dict[str, Any]:
         """Stop playback; the station stays to re-tune. Idempotent: nothing
@@ -703,7 +728,9 @@ class RadioSource(MpvAudioSource):
         running Shazam loop down. When in-band stays empty past a short grace
         period, Shazam starts as the fallback (metadata-less streams; on a
         Radio France station only once its feed has answered without naming
-        a song). Polled every _INBAND_POLL_TICKS ticks of sound.
+        a song). A station remembered as sending titles gets a long grace
+        instead, so an intro without a title does not start it. Polled every
+        _INBAND_POLL_TICKS ticks of sound.
 
         Skipped entirely when the station is opted out of now-playing — the
         per-station gate must suppress in-band titles too, not just Shazam.
@@ -717,9 +744,8 @@ class RadioSource(MpvAudioSource):
         session.inband_poll_ticks = 0
 
         metadata = await self._mpv.get_metadata()
-        track = _parse_inband_track(
-            metadata, title_first=self._inband_title_first.get(self._station_key(session), False)
-        )
+        key = self._station_key(session)
+        track = _parse_inband_track(metadata, title_first=self._inband.title_first(key))
 
         if track:
             session.empty_inband_polls = 0
@@ -729,6 +755,8 @@ class RadioSource(MpvAudioSource):
                 # In-band wins over Shazam — shut the fallback down.
                 if self._shazam and self._shazam.is_running:
                     await self._shazam.stop()
+                self._inband.saw_titles(key)
+                self._report_first_title(session)
             if self._track_key(track) != self._track_key(session.inband_track):
                 session.inband_track = track
                 # Set before the publish: it already says a cover is on its way.
@@ -754,22 +782,66 @@ class RadioSource(MpvAudioSource):
                     self._publish()
             return
 
-        # Never seen in-band for this station → count toward the Shazam grace,
+        # Never seen in-band in this session → count toward the Shazam grace,
         # then start the fallback once (candidacy is consumed to avoid re-arming).
+        # A station remembered as sending titles gets the long grace, which an
+        # intro without a title does not outlast; past it, it is forgotten.
         # A Radio France station also waits for its feed's first answer: a
         # song named there is the title, and Shazam would only contradict it.
         session.empty_inband_polls += 1
+        known = self._inband.sends_titles(key)
+        grace = _KNOWN_INBAND_GRACE_TICKS if known else _SHAZAM_GRACE_TICKS
         if (
             session.shazam_candidate
             and self._shazam
             and not self._shazam.is_running
-            and session.empty_inband_polls * _INBAND_POLL_TICKS >= _SHAZAM_GRACE_TICKS
+            and session.empty_inband_polls * _INBAND_POLL_TICKS >= grace
             and self._radiofrance_silent(session)
         ):
             stream_url = session.stream_url
             if stream_url:
                 session.shazam_candidate = False
+                if known:
+                    self._logger.info(
+                        "%r sent no title for %d s: no longer known to send titles",
+                        session.station.get("name"), grace,
+                    )
+                    self._inband.forget(key)
                 await self._shazam.start(stream_url)
+
+    def _report_first_title(self, session: RadioSession) -> None:
+        """One line per tune of a host that plays an intro to a listener it
+        does not know, saying how soon the stream named a song: within a poll
+        or two when it opened on the live programme, after ~20 s when it
+        opened on Generations' intro (which runs under no title). It is what
+        tells, over days, whether `stream_access` keeps the intro away; a
+        station that names nothing (Nova) never writes it."""
+        if session.access is not None:
+            within_s = (session.empty_inband_polls + 1) * _INBAND_POLL_TICKS
+            self._tune_check(session, f"first title within {within_s} s of sound")
+
+    def _report_no_title(self, session: RadioSession) -> None:
+        """The other half of `_report_first_title`, at the session's end: a
+        station known to name its songs that was left before it named one -
+        the tune most likely opened on an intro and was zapped during it."""
+        if (
+            session.access is None
+            or session.inband_seen
+            or not session.recognition_enabled
+            or not self._inband.sends_titles(self._station_key(session))
+        ):
+            return
+        heard_s = session.empty_inband_polls * _INBAND_POLL_TICKS + session.inband_poll_ticks
+        if heard_s > 0:
+            self._tune_check(session, f"no title in {heard_s} s of sound, then left")
+
+    def _tune_check(self, session: RadioSession, outcome: str) -> None:
+        access = session.access
+        self._logger.info(
+            "Tune check: %r on %s, agent=%s, cookie=%s: %s",
+            session.station.get("name"), urlparse(session.stream_url).hostname,
+            access.agent or "mpv's own", "sent" if access.cookie else "none", outcome,
+        )
 
     @staticmethod
     def _station_key(session: RadioSession) -> str:
@@ -814,12 +886,12 @@ class RadioSource(MpvAudioSource):
             if artwork and track.get("title_first") is not None:
                 title_first = track["title_first"] != turned
                 key = self._station_key(session)
-                if self._inband_title_first.get(key, False) != title_first:
+                if self._inband.title_first(key) != title_first:
                     self._logger.info(
                         "In-band titles of %r read %s", session.station.get("name"),
                         "Title - Artist" if title_first else "Artist - Title",
                     )
-                self._inband_title_first[key] = title_first
+                self._inband.set_title_first(key, title_first)
                 if turned:
                     track["artist"], track["title"] = title, artist
                     track["title_first"] = title_first
@@ -1001,6 +1073,8 @@ class RadioSource(MpvAudioSource):
         await self._radiofrance.close()
         await self._logos.cleanup()
         await self._covers.cleanup()
+        await self._inband.cleanup()
+        await self._stream_access.cleanup()
 
     @property
     def logos(self) -> StationLogos:

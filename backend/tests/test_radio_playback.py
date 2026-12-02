@@ -18,7 +18,7 @@ import pytest
 
 from backend.tests.golden.harness import settle
 from backend.tests.golden.test_wire_radio import FIP, NOVA
-from backend.sources.radio.stream_agent import agent_for
+from backend.sources.radio.stream_agent import SPLICE_FREE_AGENT, agent_for
 from backend.tests.radio_world import RadioWorld
 
 # A station from a search: not a favorite, carried in the request body.
@@ -237,6 +237,153 @@ class TestStationAgent:
         assert radio.mpv.current.url == FIP["url"]
 
         assert "user-agent" not in radio.mpv.current.options
+
+
+class TestStreamAccess:
+    """Infomaniak's two servers go by different things (measured 2026-12-02):
+    AIS9 (Nova) by the agent, IcecastSC (Generations) by the listener cookie it
+    hands out, which under mpv's own agent got the live stream 28 times out of
+    28 and under `curl/8.7.1` mostly the intro. The radio asks each new host
+    once, keeps what it is, and tunes it its way; a station elsewhere is never
+    asked."""
+
+    GENERATIONS = {
+        **FIP, "id": "gene-funk", "name": "Generations Funk",
+        "url": "http://gene-wr05.ice.infomaniak.ch/gene-wr05.mp3",
+    }
+    GENERATIONS_RAP = {
+        **FIP, "id": "gene-rap", "name": "Generations Rap",
+        "url": "http://generationfm-rap.ice.infomaniak.ch/generationfm-rap-high.mp3",
+    }
+    NOVA_AIS9 = {**NOVA, "id": "nova-odn", "url": "https://nova-odn.ice.infomaniak.ch/nova-odn-256.aac"}
+    HANDED_OUT = [
+        "IcecastId=1796228126-749988762; Expires=Fri, 01 Jan 2099 16:15:26 GMT; Domain=infomaniak.ch; Path=/",
+    ]
+    COOKIE = "IcecastId=1796228126-749988762"
+
+    async def test_a_cookie_server_is_tuned_under_mpvs_agent_with_the_cookie(self, radio):
+        radio.set_cookie_lines = self.HANDED_OUT
+        radio.favorites(FIP, self.GENERATIONS)
+        await radio.select()
+
+        await radio.tune(self.GENERATIONS)
+
+        assert radio.mpv.current.options.get("cookie") == self.COOKIE
+        assert "user-agent" not in radio.mpv.current.options
+
+    async def test_each_new_host_is_asked_once_and_sent_the_cookie_held(self, radio):
+        """A second host of the domain is asked what it is, sending the cookie
+        (a known listener: no intro started), then never again."""
+        radio.set_cookie_lines = self.HANDED_OUT
+        radio.favorites(FIP, self.GENERATIONS, self.GENERATIONS_RAP)
+        await radio.select()
+
+        await radio.tune(self.GENERATIONS)
+        await radio.tune(self.GENERATIONS_RAP)
+        await radio.tune(self.GENERATIONS)
+        await radio.tune(self.GENERATIONS_RAP)
+
+        assert radio.mpv.current.options.get("cookie") == self.COOKIE
+        assert radio.cookie_asks == [
+            (self.GENERATIONS["url"], SPLICE_FREE_AGENT, None),
+            (self.GENERATIONS_RAP["url"], SPLICE_FREE_AGENT, self.COOKIE),
+        ]
+
+    async def test_a_host_that_hands_out_none_is_tuned_by_agent_and_asked_once(self, radio):
+        """AIS9 hands out a session cookie it does not go by."""
+        radio.set_cookie_lines = ["AISSessionId=6ae5_2826429; Path=/"]
+        radio.favorites(FIP, self.NOVA_AIS9)
+        await radio.select()
+
+        await radio.tune(self.NOVA_AIS9)
+        await radio.tune(FIP)
+        await radio.tune(self.NOVA_AIS9)
+
+        assert radio.mpv.current.options.get("user-agent") == SPLICE_FREE_AGENT
+        assert "cookie" not in radio.mpv.current.options
+        assert len(radio.cookie_asks) == 1
+
+    async def test_a_station_elsewhere_is_never_asked_and_gets_neither(self, radio):
+        radio.set_cookie_lines = self.HANDED_OUT
+        radio.favorites(FIP, self.GENERATIONS)
+        await radio.select()
+        await radio.tune(self.GENERATIONS)
+
+        await radio.tune(FIP)
+
+        assert {"cookie", "user-agent"}.isdisjoint(radio.mpv.current.options)
+        assert len(radio.cookie_asks) == 1
+
+    async def test_a_host_that_cannot_be_asked_is_tuned_as_before(self, radio):
+        """The stream is reached by mpv anyway: an intro at worst, never a
+        station that does not play, and no second wait at the next tune."""
+        radio.cookie_ask_error = asyncio.TimeoutError()
+        radio.favorites(FIP, self.GENERATIONS)
+        await radio.select()
+
+        await radio.tune(self.GENERATIONS)
+        assert radio.mpv.current.url == self.GENERATIONS["url"]
+        assert radio.mpv.current.options.get("user-agent") == SPLICE_FREE_AGENT
+        assert "cookie" not in radio.mpv.current.options
+        await radio.tune(self.GENERATIONS)
+
+        assert len(radio.cookie_asks) == 1
+
+    async def test_each_tune_of_such_a_host_says_how_soon_a_title_came(self, radio, caplog):
+        """The line that tells, over days, whether the intro stays away: a
+        title within a poll is the live programme, ~20 s is the intro."""
+        radio.set_cookie_lines = self.HANDED_OUT
+        radio.favorites(FIP, self.GENERATIONS)
+        radio.stream_title("Back To Life - Soul II Soul")
+        await radio.select()
+
+        with caplog.at_level("INFO", logger="source.radio"):
+            await radio.tune(self.GENERATIONS)
+            await radio.tick(4)
+            await radio.tune(FIP)
+            await radio.tick(4)
+
+        checks = [r.getMessage() for r in caplog.records if "Tune check" in r.getMessage()]
+        assert checks == [
+            "Tune check: 'Generations Funk' on gene-wr05.ice.infomaniak.ch, agent=mpv's own, "
+            "cookie=sent: first title within 4 s of sound"
+        ]
+
+    async def test_a_tune_left_before_its_first_title_says_so(self, radio, caplog):
+        """The intro zapped: a station known to name its songs left before it
+        named one. Without this line the tune that heard the intro leaves no
+        trace at all."""
+        radio.set_cookie_lines = self.HANDED_OUT
+        radio.favorites(FIP, self.GENERATIONS)
+        radio.stream_title("Back To Life - Soul II Soul")
+        await radio.select()
+        await radio.tune(self.GENERATIONS)
+        await radio.tick(4)                         # learned: it names its songs
+        radio.stream_title(None)                    # the intro
+        caplog.clear()
+
+        with caplog.at_level("INFO", logger="source.radio"):
+            await radio.tune(self.GENERATIONS)
+            await radio.tick(10)
+            await radio.tune(FIP)
+
+        checks = [r.getMessage() for r in caplog.records if "Tune check" in r.getMessage()]
+        assert checks == [
+            "Tune check: 'Generations Funk' on gene-wr05.ice.infomaniak.ch, agent=mpv's own, "
+            "cookie=sent: no title in 10 s of sound, then left"
+        ]
+
+    async def test_a_station_that_names_nothing_writes_no_check(self, radio, caplog):
+        """Nova names no song: \"no title\" would be every one of its tunes."""
+        radio.favorites(FIP, self.NOVA_AIS9)
+        await radio.select()
+
+        with caplog.at_level("INFO", logger="source.radio"):
+            await radio.tune(self.NOVA_AIS9)
+            await radio.tick(10)
+            await radio.tune(FIP)
+
+        assert not [r for r in caplog.records if "Tune check" in r.getMessage()]
 
 
 class TestStreamRefusedByMpv:

@@ -55,7 +55,7 @@ from shazamio import Shazam
 from shazamio.interfaces.client import HTTPClientInterface
 
 from backend.shared.network import describe_network_error, retry_after
-from backend.sources.radio.stream_agent import agent_for
+from backend.sources.radio.stream_access import Access, default_access
 
 logger = logging.getLogger("source.radio.shazam")
 
@@ -315,6 +315,7 @@ class ShazamRecognitionService:
         settings_service,
         quota: RecognitionQuota,
         on_track_changed: Optional[Callable[[Optional[Dict[str, Any]]], Coroutine]] = None,
+        stream_access: Callable[[str], Access] = default_access,
     ):
         """
         Args:
@@ -322,10 +323,13 @@ class ShazamRecognitionService:
             quota: the request budget shared with every other run (RadioSource's)
             on_track_changed: Async callback invoked when the shown track changes,
                               with the track dict or None (cleared).
+            stream_access: the agent and listener cookie a capture of a URL
+                           connects with (stream_access.StreamAccess.known).
         """
         self._settings_service = settings_service
         self._quota = quota
         self._on_track_changed = on_track_changed
+        self._stream_access = stream_access
         self._transport = _ShazamTransport()
         self._shazam = Shazam(
             http_client=self._transport,
@@ -537,17 +541,20 @@ class ShazamRecognitionService:
         where ffmpeg writes 0xFFFFFFFF as RIFF size, which rodio/hound rejects)
         and wraps it with Python's wave module to produce correct RIFF headers.
 
-        Each capture is a new connection: on a host that splices an ad over a
-        player's first seconds, it carries the agent `stream_agent.agent_for`
-        names - an input option, before `-i`, or ffmpeg drops it - so the
-        capture hears the live stream rather than the ad.
+        Each capture is a new connection: on a host that plays an ad or an
+        intro to a listener it does not know, it carries the agent and the
+        listener cookie the tune carried (`stream_access`) - input options,
+        before `-i`, or ffmpeg drops them - so the capture hears the live
+        stream rather than the ad.
         """
         process = None
         try:
             cmd = ["ffmpeg"]
-            agent = agent_for(url)
-            if agent is not None:
-                cmd += ["-user_agent", agent]
+            access = self._stream_access(url)
+            if access.agent is not None:
+                cmd += ["-user_agent", access.agent]
+            if access.cookie is not None:
+                cmd += ["-headers", f"Cookie: {access.cookie}\r\n"]
             cmd += [
                 "-i", url,
                 "-t", str(SEGMENT_DURATION_SECONDS),

@@ -24,6 +24,7 @@ from backend.sources.podcast.rss_parser import make_episode_id
 from backend.sources.podcast.source import PodcastSource
 from backend.sources.radio import source as radio_module
 from backend.sources.radio.source import RadioSource
+from backend.sources.radio.stream_access import StreamAccess
 from backend.tests.golden.harness import (
     EPOCH, AsyncioProxy, TickGate, WireReader, instant_short_sleep, make_settings,
     make_state_machine, make_systemd, settle,
@@ -129,6 +130,22 @@ class RadioRig(Rig):
         source._radio_api = api
         source._artwork = Mock()
         source._artwork.resolve = AsyncMock(return_value=None)
+        # The stream's answer to the radio asking a host how it knows its
+        # listeners: the Set-Cookie lines it hands out (none unless a scenario
+        # says so), and
+        # every ask, as (url, agent, cookie sent); `cookie_ask_error` is what
+        # an ask raises instead (the stream unreachable).
+        self.set_cookie_lines: list = []
+        self.cookie_asks: list = []
+        self.cookie_ask_error: Optional[BaseException] = None
+
+        async def fetch(url, agent, cookie):
+            self.cookie_asks.append((url, agent, cookie))
+            if self.cookie_ask_error is not None:
+                raise self.cookie_ask_error
+            return list(self.set_cookie_lines)
+
+        source._stream_access = StreamAccess(fetch=fetch)
         self.register(source)
 
     async def tune(self, station: dict) -> dict:

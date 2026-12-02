@@ -7,6 +7,7 @@ import builtins
 import contextlib
 import copy
 import errno
+import itertools
 import logging
 import os
 import socket
@@ -103,6 +104,34 @@ def keep_the_suite_out_of_the_live_store_folders(tmp_path_factory):
         mp.setattr(StationLogos, "LOGOS_DIR", tmp / "radio_logos")
         mp.setattr(TrackCovers, "LOGOS_DIR", tmp / "radio_covers")
         yield
+
+
+@pytest.fixture(scope="session")
+def _radio_memory_dir(tmp_path_factory):
+    return tmp_path_factory.mktemp("radio_memory")
+
+
+_radio_memory_files = itertools.count()
+
+
+@pytest.fixture(autouse=True)
+def keep_each_test_out_of_the_radio_memory_files(_radio_memory_dir, monkeypatch):
+    """Give every test files of its own for the radio's two learned caches.
+
+    A radio source reads them at initialize and writes them as a station names
+    a song (`InbandMemory`) or a host is asked how it knows a listener (`StreamAccess`).
+    One file for the whole run made a station a test had heard "known" to the
+    next test that read it: a station known to send titles waits 60 s before
+    Shazam, so a later test expecting the 8 s fallback failed or passed by the
+    order the files ran in. Per test, not per session; the paths are only
+    named here, nothing is created until a source writes.
+    """
+    from backend.sources.radio.inband_memory import InbandMemory
+    from backend.sources.radio.stream_access import StreamAccess
+
+    n = next(_radio_memory_files)
+    monkeypatch.setattr(InbandMemory, "PATH", _radio_memory_dir / f"radio_inband.{n}.json")
+    monkeypatch.setattr(StreamAccess, "PATH", _radio_memory_dir / f"radio_stream_access.{n}.json")
 
 
 @pytest.fixture(scope="session", autouse=True)

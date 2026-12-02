@@ -28,17 +28,20 @@ NOVA = {
 class FakeShazam:
     """The recognition service: nothing is heard unless a scenario says so."""
 
-    def __init__(self, settings_service=None, quota=None, on_track_changed=None):
+    def __init__(self, settings_service=None, quota=None, on_track_changed=None,
+                 stream_access=None):
         self.quota = quota
         self.on_track_changed = on_track_changed
         self.current_track = None
         self.is_running = False
+        self.starts = 0
 
     async def is_enabled(self) -> bool:
         return True
 
     async def start(self, stream_url):
         self.is_running = True
+        self.starts += 1
 
     async def stop(self):
         self.is_running = False

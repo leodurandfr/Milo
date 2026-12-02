@@ -76,6 +76,15 @@ RADIO_LOGOS_DIR = MILO_DATA_DIR / "radio_logos"
 # Radio France song covers, fetched through /api/radio/covers/{id} the same way
 # and kept apart: one per song, they would otherwise evict the station logos.
 RADIO_COVERS_DIR = MILO_DATA_DIR / "radio_covers"
+# The stations seen to send in-band titles, and the order of each (see
+# sources/radio/inband_memory.py). A disposable derived cache: no
+# schema_version, safe to delete, each station is learned again as it plays.
+RADIO_INBAND_FILE = MILO_DATA_DIR / "radio_inband.json"
+# How each Infomaniak stream host knows a listener (its agent, or its cookie)
+# and the listener cookie it handed out (see sources/radio/stream_access.py). A
+# disposable derived cache: no schema_version, safe to delete, the next tune
+# asks again.
+RADIO_STREAM_ACCESS_FILE = MILO_DATA_DIR / "radio_stream_access.json"
 NAVIDROME_DATA_DIR = MILO_DATA_DIR / "navidrome"   # Navidrome DataFolder (DB, cache)
 # Service-account credentials, provisioned once on first boot by
 # milo-navidrome-provision (milo-owned, 0600). Never in settings.json or WS.

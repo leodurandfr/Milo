@@ -20,6 +20,7 @@ from backend.core import audio_source
 from backend.shared import mpv_audio_source
 from backend.sources.radio import source as radio_module
 from backend.sources.radio.data import StationDataService
+from backend.sources.radio.inband_memory import InbandMemory
 from backend.sources.radio.source import RadioSource
 from backend.tests.golden.harness import (
     AsyncioProxy, instant_short_sleep, make_settings, make_systemd, settle,
@@ -721,6 +722,134 @@ class TestInbandShazamArbitration:
         assert radio.track_title() is None
         # Still an in-band station: silence does not hand over to Shazam.
         assert not radio.shazam_running()
+
+
+class TestAStationKnownToSendTitles:
+    """A tune can open on an intro that carries no title (about 20 s on
+    Generations, measured 2026-12-02), and the short grace read it as a
+    station that names nothing: Shazam started on a station that names every
+    song, and fingerprinted the intro. A station whose stream named a song is
+    remembered, and gets a grace the intro does not outlast."""
+
+    INTRO_TICKS = 24     # a 24 s intro: three times the short grace
+
+    async def known(self, radio, station):
+        """`station` named a song once, in an earlier session."""
+        radio.stream_title("So What - Miles Davis")
+        await radio.tune(station)
+        await radio.tick(4)
+        assert radio.track_title() is not None
+        await radio.tune(NOVA if station is not NOVA else FIP)
+
+    async def test_an_intro_without_a_title_does_not_start_shazam(self, radio):
+        await radio.select()
+        await self.known(radio, FIP)
+
+        radio.stream_title(None)                    # the intro
+        await radio.tune(FIP)
+        await radio.tick(self.INTRO_TICKS)
+        assert not radio.shazam_running()
+
+        radio.stream_title("Never Too Much - Luther Vandross")
+        await radio.tick(4)
+
+        assert radio.track_title() is not None
+        assert radio.shazams[-1].starts == 0
+
+    async def test_an_unknown_station_still_falls_back_after_the_short_grace(self, radio):
+        """What the memory must not cost: a station that names nothing."""
+        await radio.select()
+        await self.known(radio, FIP)
+
+        radio.stream_title(None)
+        await radio.tune(NOVA)
+        await radio.tick(8)
+
+        assert radio.shazam_running()
+
+    async def test_a_known_station_silent_past_the_long_grace_is_forgotten(self, radio):
+        """A station that stopped naming its songs gets Shazam at last, and
+        the short grace from its next tune on."""
+        await radio.select()
+        await self.known(radio, FIP)
+
+        radio.stream_title(None)
+        await radio.tune(FIP)
+        await radio.tick(56)
+        assert not radio.shazam_running()
+        await radio.tick(4)
+        assert radio.shazam_running()
+
+        await radio.tune(NOVA)
+        await radio.tune(FIP)
+        await radio.tick(8)
+        assert radio.shazam_running()
+
+    async def test_the_station_and_its_order_outlive_a_restart(self, radio, tmp_path, monkeypatch):
+        """Read back by the next backend: a source built anew knows the
+        station, so the first tune after a restart waits out the intro too."""
+        monkeypatch.setattr(InbandMemory, "PATH", tmp_path / "radio_inband.json")
+        await radio.select()
+        await self.known(radio, FIP)
+        radio.source._inband.set_title_first("fip", True)
+        await radio.source._inband.flush()
+
+        after_restart = InbandMemory()
+        await after_restart.load()
+
+        assert after_restart.sends_titles("fip")
+        assert after_restart.title_first("fip") is True
+        assert not after_restart.sends_titles("nova")
+
+
+class TestInbandMemoryFile:
+    """The file is a disposable cache: whatever is wrong with it costs the
+    stations' memory, never the radio."""
+
+    @pytest.fixture
+    def memory(self, tmp_path, monkeypatch):
+        monkeypatch.setattr(InbandMemory, "PATH", tmp_path / "radio_inband.json")
+        return InbandMemory()
+
+    @pytest.mark.parametrize("content", ["{not json", "[]", '{"stations": 3}'])
+    async def test_an_unreadable_file_starts_empty(self, memory, content):
+        InbandMemory.PATH.write_text(content)
+
+        await memory.load()
+
+        assert not memory.sends_titles("fip")
+        memory.saw_titles("fip")
+        await memory.flush()
+        reread = InbandMemory()
+        await reread.load()
+        assert reread.sends_titles("fip")
+
+    async def test_a_forgotten_station_is_gone_from_the_file(self, memory):
+        memory.saw_titles("fip")
+        memory.saw_titles("nova")
+        memory.forget("fip")
+        await memory.flush()
+
+        reread = InbandMemory()
+        await reread.load()
+        assert (reread.sends_titles("fip"), reread.sends_titles("nova")) == (False, True)
+
+    async def test_past_the_bound_the_station_learned_first_goes_first(self, memory, monkeypatch):
+        monkeypatch.setattr(InbandMemory, "MAX_STATIONS", 2)
+        for key in ("a", "b", "c"):
+            memory.saw_titles(key)
+        await memory.flush()
+
+        assert [memory.sends_titles(k) for k in ("a", "b", "c")] == [False, True, True]
+
+    async def test_a_file_that_cannot_be_written_keeps_the_memory(self, tmp_path, monkeypatch):
+        monkeypatch.setattr(InbandMemory, "PATH", tmp_path / "absent-dir" / "radio_inband.json")
+        memory = InbandMemory()
+
+        memory.saw_titles("fip")
+        await memory.flush()
+
+        assert memory.sends_titles("fip")
 
 class TestTransportOnAnIdleSource:
     """A transport command sent while nothing plays must not serve a crash.
