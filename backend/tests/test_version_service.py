@@ -15,6 +15,17 @@ from backend.tests.conftest import shortened_wait_for
 from backend.tests.release_signing import make_key, manifest_for
 
 
+def nothing_on_disk():
+    """The program's file absent, whatever the unit running this suite holds.
+
+    A program with no version read is "not_installed" only when its file is
+    not there (`VersionService._installed_on_disk`), and that is read off the
+    real disk: on a unit, /usr/local/bin/go-librespot and shairport-sync are
+    there, and a test about absence read "unreadable" instead.
+    """
+    return patch("backend.core.updates.version.os.path.lexists", return_value=False)
+
+
 @pytest.fixture
 def version_service(mock_settings_service):
     """Fresh VersionService instance with no GitHub token"""
@@ -162,7 +173,8 @@ class TestGetInstalledVersion:
 
     @pytest.mark.asyncio
     async def test_no_version_detected(self, version_service):
-        with patch.object(version_service, "_execute_version_command", return_value=None):
+        with patch.object(version_service, "_execute_version_command", return_value=None), \
+                nothing_on_disk():
             result = await version_service.get_installed_version("go-librespot")
 
         assert result["status"] == "not_installed"
@@ -173,7 +185,7 @@ class TestGetInstalledVersion:
         with patch.object(
             version_service, "_execute_version_command",
             side_effect=Exception("Command not found")
-        ):
+        ), nothing_on_disk():
             result = await version_service.get_installed_version("go-librespot")
 
         assert result["status"] == "not_installed"
@@ -1233,7 +1245,7 @@ class TestVersionDetectionResidue:
         """`get_all_program_status` gathers seven of these; one raising would
         empty the whole panel."""
         with patch.object(version_service, "_execute_version_command",
-                          side_effect=FileNotFoundError("shairport-sync")):
+                          side_effect=FileNotFoundError("shairport-sync")), nothing_on_disk():
             result = await version_service.get_installed_version("shairport-sync")
 
         assert result["status"] == "not_installed"
