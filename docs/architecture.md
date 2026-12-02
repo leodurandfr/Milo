@@ -168,6 +168,7 @@ browser sources give their view up for a missing link only.
 | `unreadable_disc` | CD | `DiscState.UNREADABLE` | Eject |
 | `no_storage`, `catalog_unavailable` | Music Library | no mounted storage carrying a library; Navidrome not answering or not provisioned | none on the card — the library's own view draws both, with the storage wizard at hand |
 | `installing`, `download_failed` | a source whose component the image does not carry (`core/installs/registry.py`) | `InstallService`: the component queued or installing, or its last install ended without it | none while installing; Retry once it failed (re-selecting the source puts it first in the queue) |
+| `updating` | the same sources | `InstallService`, told by `UpdateService.add_program_update_listener` from `_dispatch_update` (Settings › Updates, or a Milō update's reconciliation): the component is being replaced | none — the update's end selects the source again where its start failed meanwhile |
 | `installing`, `download_failed` | Tidal | the runtime tree the unit fetches at first use (`sources/tidal/runtime.py`): the root helper running, or its last run ended without a tree | none while installing; Retry once it failed (re-selecting Tidal runs the install again) |
 
 **Components the unit installs for itself.** The public image carries no
@@ -184,7 +185,9 @@ selection of the source moves its component to the head of the queue and fails
 as a start that cannot run (`AudioStateMachine._start_source`); once the
 component lands, the source is selected again by itself, if its failed start is
 still the state. A failed install is tried again by the next of those triggers,
-never on a timer.
+never on a timer. While an in-app update replaces a component the source reads
+`updating`, and a selection fails rather than start the daemon under the swap
+(the file is there all along); the update's end selects it again.
 
 Bluetooth has no reason: nothing measured makes it unavailable from the screen,
 and its failures go through `source/error`.

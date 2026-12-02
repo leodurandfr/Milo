@@ -869,6 +869,36 @@ export const SOURCE_PAGES = [
         'spotify',
         'go-librespot not coming up. The source stays selected — that is what makes the retry possible — and the card says so: "Spotify / Failed to start", with a Retry CTA that re-posts the source selection and re-runs the start the state machine gave up on. The message itself is the banner\'s.',
         'go-librespot failed to start'
+      ),
+      published(
+        'spotify',
+        'Installing',
+        'availability installing — the image does not carry go-librespot, so the unit installs it itself once online (core/installs/); selected before that, the start puts it first in the queue and fails on purpose. The reason outranks the failure on the card and offers nothing to press; the binary landing while Spotify is still selected restarts the source by itself.',
+        {
+          service: 'failed',
+          service_error: { reason: 'start_failed', message: 'Failed to start spotify' },
+          availability: { spotify: 'installing' }
+        }
+      ),
+      published(
+        'spotify',
+        'Updating',
+        'availability updating — Settings › Updates, or a Milō update bringing the set to its manifest, is replacing go-librespot. A selection meanwhile fails rather than start the daemon under the swap, and the update\'s end selects Spotify again. Nothing to press.',
+        {
+          service: 'failed',
+          service_error: { reason: 'start_failed', message: 'Failed to start spotify' },
+          availability: { spotify: 'updating' }
+        }
+      ),
+      published(
+        'spotify',
+        'Download failed',
+        'availability download_failed — the install ended without the binary (no route to GitHub, a digest that did not match). Retry re-posts the source selection, which puts go-librespot first in the queue again; the link coming back retries it too.',
+        {
+          service: 'failed',
+          service_error: { reason: 'start_failed', message: 'Failed to start spotify' },
+          availability: { spotify: 'download_failed' }
+        }
       )
     ]
   },

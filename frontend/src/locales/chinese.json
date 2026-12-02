@@ -312,6 +312,7 @@
     "insertDisc": "插入 CD",
     "plugInDrive": "连接 CD 光驱",
     "installing": "正在安装…",
+    "updating": "正在更新…",
     "downloadFailed": "下载失败",
     "eject": "弹出",
     "connectedTo": "已连接到",

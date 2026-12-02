@@ -135,6 +135,7 @@ const UNAVAILABLE_PHRASE_KEYS = {
   no_disc: 'status.insertDisc',
   unreadable_disc: 'audioSources.errors.discUnreadable',
   installing: 'status.installing',
+  updating: 'status.updating',
   download_failed: 'status.downloadFailed'
 };
 
@@ -243,9 +244,10 @@ const actionButton = computed(() => {
       return { label: t('status.eject'), disabled: false, onClick: () => emit('eject') };
     }
     if (props.unavailableReason === 'no_drive' || props.unavailableReason === 'no_disc') return null;
-    // Tidal's runtime: nothing to press while it downloads; once the download
-    // failed, re-selecting the source is what runs it again.
-    if (props.unavailableReason === 'installing') return null;
+    // A component the unit installs itself (go-librespot, Tidal's runtime):
+    // nothing to press while it downloads or an update replaces it; once the
+    // download failed, re-selecting the source is what runs it again.
+    if (props.unavailableReason === 'installing' || props.unavailableReason === 'updating') return null;
     if (props.unavailableReason === 'download_failed') {
       return { label: t('status.retry'), disabled: false, onClick: () => emit('retry') };
     }

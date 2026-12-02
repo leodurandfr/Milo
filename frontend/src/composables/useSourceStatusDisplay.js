@@ -53,6 +53,7 @@ export const UNAVAILABLE_REASONS = [
   'no_disc',
   'unreadable_disc',
   'installing',
+  'updating',
   'download_failed'
 ];
 

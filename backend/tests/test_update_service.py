@@ -212,6 +212,59 @@ class TestUpdateHandlerCoverage:
             )
 
 
+class TestProgramUpdateListener:
+    """What `add_program_update_listener` hears: a dependency's install flow,
+    from its start to its end, whoever asked — the route or a Milō update's
+    reconciliation, both through `_dispatch_update`. The installs a unit makes
+    for itself (core/installs/) read it to say `updating` on the source's card
+    and to keep the daemon from being started under the swap; an end left
+    unsaid holds Spotify on "Updating…" until the next restart.
+    """
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("outcome", [{"success": True}, {"success": False, "error": "x"}, OSError("cut")])
+    async def test_start_and_end_are_told_around_the_flow_whatever_it_gave(self, update_service, outcome):
+        heard = []
+        update_service.add_program_update_listener(lambda key, running: heard.append((key, running)))
+
+        def flow(*args):
+            heard.append(("flow", None))
+            if isinstance(outcome, Exception):
+                raise outcome
+            return outcome
+
+        with patch.object(update_service, "_update_binary_program", AsyncMock(side_effect=flow)):
+            if isinstance(outcome, Exception):
+                with pytest.raises(OSError):
+                    await update_service._dispatch_update("go-librespot", {})
+            else:
+                await update_service._dispatch_update("go-librespot", {})
+
+        assert heard == [("go-librespot", True), ("flow", None), ("go-librespot", False)]
+
+    @pytest.mark.asyncio
+    async def test_the_milo_app_update_is_no_program_update(self, update_service):
+        """The app's update reboots into a trial; the dependencies it brings
+        along are told one by one by the reconciliation that follows."""
+        heard = []
+        update_service.add_program_update_listener(lambda key, running: heard.append(key))
+        with patch.object(update_service, "_update_milo_app", AsyncMock(return_value={"success": True})):
+            await update_service._dispatch_update("milo", {})
+        assert heard == []
+
+    @pytest.mark.asyncio
+    async def test_a_listener_that_raises_does_not_stop_the_update(self, update_service):
+        def broken(key, running):
+            raise RuntimeError("boom")
+
+        update_service.add_program_update_listener(broken)
+        with patch.object(update_service, "_update_binary_program",
+                          AsyncMock(return_value={"success": True})) as flow:
+            result = await update_service._dispatch_update("camilladsp", {})
+        flow.assert_awaited_once()
+        assert result == {"success": True}
+
+
 class TestUpdateProgram:
     """Tests for update_program() dispatch"""
 

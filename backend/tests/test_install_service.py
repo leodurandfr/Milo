@@ -78,12 +78,29 @@ def components(tmp_path, *sources):
     )
 
 
+class Updates:
+    """UpdateService as the install service sees it: the first install, and
+    the listener its update flows tell."""
+
+    def __init__(self, installs):
+        self.install_validated = AsyncMock(side_effect=installs.install_validated)
+        self._listeners = []
+
+    def add_program_update_listener(self, listener):
+        self._listeners.append(listener)
+
+    def tell(self, key, running):
+        for listener in self._listeners:
+            listener(key, running)
+
+
 def make(tmp_path, mock_settings_service, *, sources=(AudioSource.SPOTIFY,),
          dock=("spotify",), level=ConnectivityLevel.FULL):
     comps = components(tmp_path, *sources)
     mock_settings_service._storage["dock.enabled_apps"] = list(dock)
     installs = Installs(comps)
-    updates = Mock(install_validated=AsyncMock(side_effect=installs.install_validated))
+    updates = Updates(installs)
+    installs.updates = updates
     link = Link(level)
     service = InstallService(mock_settings_service, updates, link, components=comps)
     machine = Mock(transition_to_source=AsyncMock(return_value=True), publish_state=AsyncMock())
@@ -292,3 +309,57 @@ async def test_every_move_of_a_component_puts_the_state_out(tmp_path, mock_setti
 
     # Queued, installing, installed.
     assert machine.publish_state.await_count == 3
+
+
+async def test_an_update_says_updating_and_holds_the_start_until_it_ends(tmp_path, mock_settings_service):
+    """The file is there all through an update, which swaps it at the end: a
+    selection meanwhile must not start the daemon under the swap, and the
+    update's end is what selects the source again."""
+    service, installs, _, machine = make(tmp_path, mock_settings_service)
+    Path(installs.markers["daemon-spotify"]).write_text("binary")
+    await service.initialize()
+
+    installs.updates.tell("daemon-spotify", True)
+    assert service.reason(AudioSource.SPOTIFY) == "updating"
+    assert await service.ensure(AudioSource.SPOTIFY) is False
+    machine.transition_to_source.assert_not_awaited()
+
+    installs.updates.tell("daemon-spotify", False)
+    await until(lambda: machine.transition_to_source.await_count == 1)
+    await idle(service)
+
+    assert service.reason(AudioSource.SPOTIFY) is None
+    assert installs.calls == []
+    machine.transition_to_source.assert_awaited_once_with(
+        AudioSource.SPOTIFY, expected_source=AudioSource.SPOTIFY
+    )
+
+
+async def test_an_update_that_left_no_binary_reads_as_a_failed_install(tmp_path, mock_settings_service):
+    service, installs, link, machine = make(tmp_path, mock_settings_service)
+    marker = Path(installs.markers["daemon-spotify"])
+    marker.write_text("binary")
+    await service.initialize()
+
+    installs.updates.tell("daemon-spotify", True)
+    marker.unlink()
+    installs.updates.tell("daemon-spotify", False)
+    await until(lambda: service.reason(AudioSource.SPOTIFY) == "download_failed")
+    machine.transition_to_source.assert_not_awaited()
+
+    link.comes_back()
+    await until(lambda: service.reason(AudioSource.SPOTIFY) is None)
+    await idle(service)
+    assert installs.calls == ["daemon-spotify"]
+
+
+async def test_an_update_of_a_program_no_component_names_changes_nothing(tmp_path, mock_settings_service):
+    service, installs, _, machine = make(tmp_path, mock_settings_service)
+    Path(installs.markers["daemon-spotify"]).write_text("binary")
+    await service.initialize()
+
+    installs.updates.tell("camilladsp", True)
+    assert service.reason(AudioSource.SPOTIFY) is None
+    installs.updates.tell("camilladsp", False)
+    await idle(service)
+    machine.publish_state.assert_not_awaited()

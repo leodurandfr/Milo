@@ -12,8 +12,12 @@ timer; the next of those triggers does.
 
 What it says to the screen is the source's availability, through the state
 machine: `installing` while the component waits in the queue or installs,
-`download_failed` once its install failed (until the next attempt), nothing
-otherwise — a component present, or never asked for.
+`download_failed` once its install failed (until the next attempt), `updating`
+while Settings › Updates or a Milō update replaces it (UpdateService tells it,
+`add_program_update_listener`), nothing otherwise — a component present, or
+never asked for. A source is not started while its component is replaced: the
+start fails like one that finds it missing, and the source is selected again
+once the update ended with the component in place.
 
 Installs wait for the link: none starts while NetworkManager reports no
 internet, and the unknown level fails open, as everywhere else. One runs at a
@@ -43,6 +47,7 @@ class InstallState(Enum):
     ABSENT = "absent"          # not there, not asked for (no Dock app wants it yet)
     QUEUED = "queued"          # asked for, waiting for its turn or for the link
     INSTALLING = "installing"
+    UPDATING = "updating"      # an in-app update is replacing it
     FAILED = "failed"          # its last install ended without it
 
 
@@ -69,6 +74,7 @@ class InstallService:
         self._state_machine = None
         self._bg = BackgroundTaskSet(logger, "installs")
         connectivity_service.add_level_listener(self._on_connectivity)
+        update_service.add_program_update_listener(self._on_program_update)
 
     def set_state_machine(self, state_machine) -> None:
         self._state_machine = state_machine
@@ -91,6 +97,8 @@ class InstallService:
         state = self._state.get(component.key)
         if state in (InstallState.QUEUED, InstallState.INSTALLING):
             return "installing"
+        if state is InstallState.UPDATING:
+            return "updating"
         if state is InstallState.FAILED:
             return "download_failed"
         return None
@@ -101,6 +109,12 @@ class InstallService:
         component = self._by_source.get(source)
         if component is None:
             return True
+        # Its file is there all through an update, which swaps it at the end:
+        # the daemon is not started under it, and the update's end selects the
+        # source again.
+        if self._state.get(component.key) is InstallState.UPDATING:
+            logger.info("%s selected while %s is being updated: it starts after", source.value, component.key)
+            return False
         if await self._present(component):
             self._state[component.key] = InstallState.PRESENT
             return True
@@ -129,7 +143,7 @@ class InstallService:
 
     def _enqueue(self, component: Component, *, first: bool = False) -> None:
         state = self._state.get(component.key)
-        if state in (InstallState.PRESENT, InstallState.INSTALLING):
+        if state in (InstallState.PRESENT, InstallState.INSTALLING, InstallState.UPDATING):
             return
         # Not read yet (a Dock enable before initialize): it may well be there,
         # and initialize() queues it from the Dock if it is not. A selection
@@ -162,6 +176,28 @@ class InstallService:
         while it was down is asked for once more."""
         if level is ConnectivityLevel.FULL:
             self._bg.spawn(self._queue_wanted(), label="link-back")
+
+    def _on_program_update(self, key: str, running: bool) -> None:
+        """An in-app update of `key` started or ended (UpdateService)."""
+        component = self._components.get(key)
+        if component is None:
+            return
+        if running:
+            self._state[key] = InstallState.UPDATING
+            self._publish()
+        else:
+            self._bg.spawn(self._update_ended(component), label="update-ended")
+
+    async def _update_ended(self, component: Component) -> None:
+        """An update ended, whatever it gave: one that failed rolled its
+        backup back. Present, the source is selected again where its start
+        failed meanwhile; absent, it reads as a failed install and the next
+        trigger installs it."""
+        present = await self._present(component)
+        self._state[component.key] = InstallState.PRESENT if present else InstallState.FAILED
+        self._publish()
+        if present:
+            self._bg.spawn(self._select_again(component.source), label="select-again")
 
     def _drain(self) -> None:
         if self._draining or not self._queue or not self._online():

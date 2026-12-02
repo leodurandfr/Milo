@@ -182,6 +182,9 @@ _POST_COMMIT_PHASES = ("dependencies", "satellites")
 MiloProgressListener = Callable[[Dict[str, Any]], Awaitable[None]]
 MiloCompleteListener = Callable[[bool], Awaitable[None]]
 SessionEnder = Callable[[str], Awaitable[None]]
+# Told `(program_key, True)` as a dependency's install flow starts and
+# `(program_key, False)` once it ended, whatever it gave. Synchronous.
+ProgramUpdateListener = Callable[[str, bool], None]
 
 
 def _read_json(path: Path) -> Optional[dict]:
@@ -250,6 +253,7 @@ class UpdateService(VersionService):
         self._on_milo_progress: Optional[MiloProgressListener] = None
         self._on_milo_complete: Optional[MiloCompleteListener] = None
         self._end_session_of: Optional[SessionEnder] = None
+        self._program_update_listeners: list[ProgramUpdateListener] = []
 
     # === The Milō update, as the rest of the backend sees it ===
 
@@ -266,6 +270,20 @@ class UpdateService(VersionService):
         """
         self._on_milo_progress = on_progress
         self._on_milo_complete = on_complete
+
+    def add_program_update_listener(self, listener: ProgramUpdateListener) -> None:
+        """Who hears a dependency's install flow start and end — the route's
+        or a Milō update's reconciliation alike (`_dispatch_update`). The
+        installs a unit makes for itself (`core/installs/`) read it: a source
+        whose daemon is being replaced says so, and is not started under it."""
+        self._program_update_listeners.append(listener)
+
+    def _tell_program_update(self, program_key: str, running: bool) -> None:
+        for listener in self._program_update_listeners:
+            try:
+                listener(program_key, running)
+            except Exception as e:
+                self.update_logger.error(f"A program update listener failed on {program_key}: {e}")
 
     def set_session_ender(self, end_session_of: SessionEnder) -> None:
         """What ends the listening session a program's daemon serves.
@@ -740,16 +758,20 @@ class UpdateService(VersionService):
         """
         if program_key == "milo":
             return await self._update_milo_app(status)
-        if program_key == "multiroom":
-            return await self._update_multiroom(status)
-        elif program_key == "shairport-sync":
-            return await self._update_shairport_sync(status)
-        elif program_key == "qobuz-proxy":
-            return await self._update_qobuz_proxy(status)
-        elif "asset_url" in self.programs[program_key]:
-            return await self._update_binary_program(program_key, status)
-        else:
-            return {"success": False, "error": f"Update handler not implemented for {program_key}"}
+        self._tell_program_update(program_key, True)
+        try:
+            if program_key == "multiroom":
+                return await self._update_multiroom(status)
+            elif program_key == "shairport-sync":
+                return await self._update_shairport_sync(status)
+            elif program_key == "qobuz-proxy":
+                return await self._update_qobuz_proxy(status)
+            elif "asset_url" in self.programs[program_key]:
+                return await self._update_binary_program(program_key, status)
+            else:
+                return {"success": False, "error": f"Update handler not implemented for {program_key}"}
+        finally:
+            self._tell_program_update(program_key, False)
 
     async def _end_session_before_the_stop(self, program_key: str) -> None:
         """End the session `program_key`'s daemon serves (`set_session_ender`).
