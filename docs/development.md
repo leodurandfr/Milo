@@ -18,9 +18,9 @@ This guide is for developers who want to contribute to or fork the Milō project
 - **[uv](https://docs.astral.sh/uv/)**, only if you change a Python requirements file: it compiles
   the locks again ([The Python lock](#the-python-lock)). Installing and testing need only pip.
 
-Contributions are accepted under the [Contributor License Agreement](https://github.com/leodurandfr/Milo/blob/main/CLA.md);
-see [CONTRIBUTING.md](https://github.com/leodurandfr/Milo/blob/main/CONTRIBUTING.md). Milō is
-licensed under the [PolyForm Shield License 1.0.0](https://github.com/leodurandfr/Milo/blob/main/LICENSE).
+Contributions are accepted under the [Contributor License Agreement](https://github.com/leodurandfr/milo-os/blob/main/CLA.md);
+see [CONTRIBUTING.md](https://github.com/leodurandfr/milo-os/blob/main/CONTRIBUTING.md). Milō is
+licensed under the [PolyForm Shield License 1.0.0](https://github.com/leodurandfr/milo-os/blob/main/LICENSE).
 
 ### Development installation
 
@@ -28,9 +28,9 @@ Fork the repository on GitHub first, then work in a clone of your fork:
 
 ```bash
 # Clone your fork, and name the original repository as `upstream`
-git clone https://github.com/<you>/Milo.git
+git clone https://github.com/<you>/milo-os.git
 cd Milo
-git remote add upstream https://github.com/leodurandfr/Milo.git
+git remote add upstream https://github.com/leodurandfr/milo-os.git
 
 # Python backend: the lock a unit installs, then the test runner and the linter
 python3.13 -m venv venv
@@ -303,7 +303,7 @@ broadcast over the WebSocket, never polled — a `GET /<source>/status` route is
 and `tests/architecture/test_source_conformance.py` fails the build if one appears.
 
 **Start from the skeleton source**,
-[`backend/tests/test_skeleton_source.py`](https://github.com/leodurandfr/Milo/blob/main/backend/tests/test_skeleton_source.py):
+[`backend/tests/test_skeleton_source.py`](https://github.com/leodurandfr/milo-os/blob/main/backend/tests/test_skeleton_source.py):
 one file holding a complete source — its `Session` subclass, the declared policies, `COMMANDS` and
 `COMMAND_SCOPES`, `_handle_command`, a feed from its player, `_session_fields` and `_controls` — and
 the tests that drive it through a real `AudioStateMachine`: a command opens a session, the player's
@@ -561,7 +561,7 @@ is driven entirely by an external app:
   session's duration and position give a **read-only** bar above the source bar.
 - **Install is from the tag's source archive, not PyPI.** qobuz-proxy has no PyPI
   release, so
-  [provisioning/qobuz-proxy.sh](https://github.com/leodurandfr/Milo/blob/main/provisioning/qobuz-proxy.sh) downloads the
+  [provisioning/qobuz-proxy.sh](https://github.com/leodurandfr/milo-os/blob/main/provisioning/qobuz-proxy.sh) downloads the
   pinned tag's archive (`archive/refs/tags/v${QOBUZ_PROXY_VERSION}.tar.gz`), checks
   it against `QOBUZ_PROXY_SHA256`, creates a venv under `/var/lib/milo/qobuz/`,
   installs `qobuz-proxy.lock` into it with `--require-hashes` (its dependencies with the
@@ -574,7 +574,7 @@ is driven entirely by an external app:
   pi-gen stage-02 sources the module rather than restating the install (single
   source of truth).
 - **Five adaptations**, applied at runtime by the launcher the unit runs,
-  [rootfs/usr/local/bin/milo-qobuz](https://github.com/leodurandfr/Milo/blob/main/rootfs/usr/local/bin/milo-qobuz): the
+  [rootfs/usr/local/bin/milo-qobuz](https://github.com/leodurandfr/milo-os/blob/main/rootfs/usr/local/bin/milo-qobuz): the
   local backend's stream is held at unity gain (CamillaDSP is the sole volume
   authority, flag-gated on the "allow app volume" setting);
   `position_ms`/`duration_ms` are added to `now_playing` — the proxy tracks both
@@ -753,7 +753,7 @@ no coverage threshold. Coverage as a target rewards exactly the tests this proje
 *What earns a test* below).
 
 **Writing a test:** the skeleton source's tests
-([`backend/tests/test_skeleton_source.py`](https://github.com/leodurandfr/Milo/blob/main/backend/tests/test_skeleton_source.py))
+([`backend/tests/test_skeleton_source.py`](https://github.com/leodurandfr/milo-os/blob/main/backend/tests/test_skeleton_source.py))
 are the minimal shape of a source test — a real `AudioStateMachine`, the outside world as a double,
 and assertions on the state every client reads, never on the source's private attributes.
 See `tests/test_radio_source.py` for a fuller example (mocked service manager, command dispatch, lifecycle transitions).
@@ -1240,7 +1240,7 @@ line, nothing to notice. "Audio plays" would have passed it.
    image built with the new manifest. Do not hand-build it: what you are validating includes the
    way Milō installs it.
 5. Run the dependency's row below **and** the ~10-minute smoke set from
-   [docs/manual/verification-checklist.md](https://github.com/leodurandfr/Milo/blob/main/docs/manual/verification-checklist.md).
+   [docs/manual/verification-checklist.md](https://github.com/leodurandfr/milo-os/blob/main/docs/manual/verification-checklist.md).
 6. Commit the bump on its own, saying which unit and which rows were run. A bump folded into
    a feature commit cannot be reverted alone, and reverting is the whole point of pinning.
 
@@ -1518,11 +1518,11 @@ git add <the files you changed>
 git commit -m "fix(radio): what the change does"
 git push -u origin fix/my-fix
 
-# Then open a pull request on GitHub, from your fork's branch to leodurandfr/Milo:main
+# Then open a pull request on GitHub, from your fork's branch to leodurandfr/milo-os:main
 ```
 
 CI runs on the pull request: the lint floor below, on the tree your branch brings. Opening
-the pull request means accepting the [Contributor License Agreement](https://github.com/leodurandfr/Milo/blob/main/CLA.md).
+the pull request means accepting the [Contributor License Agreement](https://github.com/leodurandfr/milo-os/blob/main/CLA.md).
 
 ### Commit convention
 
@@ -1552,7 +1552,7 @@ Commit messages are in **English**, written `type(scope): summary` — for examp
 
 - [ ] Documentation updated if necessary
 - [ ] A change to the audio path, a source or hardware: the smoke subset of
-      [the verification checklist](https://github.com/leodurandfr/Milo/blob/main/docs/manual/verification-checklist.md)
+      [the verification checklist](https://github.com/leodurandfr/milo-os/blob/main/docs/manual/verification-checklist.md)
       run on a unit — or, without one, say so in the PR, so it is run before merging
 
 ### Trying a branch on a Pi
@@ -1561,7 +1561,7 @@ CI runs no audio, so a change to a source, the audio path or the hardware is wor
 real unit. Use one you can reflash: a unit on a branch is a development build, which Settings ›
 Updates offers nothing, and the way back to a release is to flash the card again.
 
-1. Flash a release image and go through the setup wizard ([README § Installation](https://github.com/leodurandfr/Milo#installation)).
+1. Flash a release image and go through the setup wizard ([README § Installation](https://github.com/leodurandfr/milo-os#installation)).
 2. In Settings › System, set an SSH password (SSH stays refused while the factory password is in
    place), then switch SSH on.
 3. Build the frontend on your computer, from the branch: the image carries no Node.js.
@@ -1576,7 +1576,7 @@ Updates offers nothing, and the way back to a release is to flash the card again
    ```bash
    ssh milo@milo.local
    cd ~/milo
-   git fetch https://github.com/<you>/Milo.git <branch>
+   git fetch https://github.com/<you>/milo-os.git <branch>
    git checkout --detach FETCH_HEAD
    source venv/bin/activate
    pip install --require-hashes -r requirements.lock
@@ -1602,8 +1602,8 @@ in the pull request rather than installing them by hand.
 Two things in this repository are the maintainer's, and a contributor is not expected to run
 them:
 
-- **The on-unit checklists**, [verification-checklist.md](https://github.com/leodurandfr/Milo/blob/main/docs/manual/verification-checklist.md)
-  and [physical-verification.md](https://github.com/leodurandfr/Milo/blob/main/docs/manual/physical-verification.md).
+- **The on-unit checklists**, [verification-checklist.md](https://github.com/leodurandfr/milo-os/blob/main/docs/manual/verification-checklist.md)
+  and [physical-verification.md](https://github.com/leodurandfr/milo-os/blob/main/docs/manual/physical-verification.md).
   They assume the maintainer's units — a server and two multiroom speakers, named in some
   checks — and the maintainer runs the smoke set before merging a change that needs it. If you
   ran some of it on your own unit, say which items in the pull request.
@@ -1735,7 +1735,7 @@ The deciding question: *is it reproducible from a clean prod boot, or only from 
 
 ## Lint and typing floor
 
-CI ([.github/workflows/lint.yml](https://github.com/leodurandfr/Milo/blob/main/.github/workflows/lint.yml)) blocks merges if any of these fail: `ruff check backend/ milo-client/`, `pytest backend/`, `pytest milo-client/`, `npm run lint:js`, `npm run lint:css`, `npm run test:run`, and gitleaks over what the push or the pull request adds (the `secrets` job: its default rules plus the narrow allowlist in `.gitleaks.toml`, findings redacted). All rules are **built-in** to standard tools — no custom plugins.
+CI ([.github/workflows/lint.yml](https://github.com/leodurandfr/milo-os/blob/main/.github/workflows/lint.yml)) blocks merges if any of these fail: `ruff check backend/ milo-client/`, `pytest backend/`, `pytest milo-client/`, `npm run lint:js`, `npm run lint:css`, `npm run test:run`, and gitleaks over what the push or the pull request adds (the `secrets` job: its default rules plus the narrow allowlist in `.gitleaks.toml`, findings redacted). All rules are **built-in** to standard tools — no custom plugins.
 
 | Tool | Rule |
 |---|---|
@@ -1755,11 +1755,11 @@ CI ([.github/workflows/lint.yml](https://github.com/leodurandfr/Milo/blob/main/.
 
 - Python: `# noqa: S110 -- <reason>` (or the relevant rule code)
 - JS / Vue: `// eslint-disable-next-line <rule> -- <reason>`
-- CSS / Vue: avoid `// stylelint-disable` inline; extend the design system or whitelist the file in [`frontend/.stylelintrc.cjs`](https://github.com/leodurandfr/Milo/blob/main/frontend/.stylelintrc.cjs).
+- CSS / Vue: avoid `// stylelint-disable` inline; extend the design system or whitelist the file in [`frontend/.stylelintrc.cjs`](https://github.com/leodurandfr/milo-os/blob/main/frontend/.stylelintrc.cjs).
 
 No file-level or repo-level disabling. No muted `noqa` without a reason.
 
-**The one `per-file-ignores` entry**, in [`pyproject.toml`](https://github.com/leodurandfr/Milo/blob/main/pyproject.toml): `F821` in
+**The one `per-file-ignores` entry**, in [`pyproject.toml`](https://github.com/leodurandfr/milo-os/blob/main/pyproject.toml): `F821` in
 `backend/sources/bluetooth/agent.py`. `dbus-next` declares D-Bus signatures as string
 annotations (`device: 'o'`, `-> 's'`, `passkey: 'u'`) — wire type codes, not Python names, so
 each one reads to ruff as an unresolvable forward reference. Fourteen of them, all in that one
@@ -1775,4 +1775,4 @@ else in `sources/bluetooth/` still fails.
 
 ## Contact
 
-- **GitHub Issues:** https://github.com/leodurandfr/Milo/issues
+- **GitHub Issues:** https://github.com/leodurandfr/milo-os/issues

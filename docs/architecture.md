@@ -73,7 +73,7 @@ User Action → API Call → Backend Update → WebSocket Event → Store Update
 ### A source's state on the wire
 
 No single word says how a source is doing. The one `AudioState`
-([audio_wire.py](https://github.com/leodurandfr/Milo/blob/main/backend/core/models/audio_wire.py), field by field in the
+([audio_wire.py](https://github.com/leodurandfr/milo-os/blob/main/backend/core/models/audio_wire.py), field by field in the
 [API overview](api-overview.md#the-audio-state)) publishes separate axes, each
 with one owner:
 
@@ -301,7 +301,7 @@ Spotify app, and guests join the way the app offers.
   BIP connection that BlueZ exposes only as the experimental `ImgHandle`, and a
   live iPhone's Track dict was measured to carry no image field at all. The
   cover is instead resolved from the track text by the shared
-  [artwork_resolver.py](https://github.com/leodurandfr/Milo/blob/main/backend/shared/artwork_resolver.py) (iTunes Search),
+  [artwork_resolver.py](https://github.com/leodurandfr/milo-os/blob/main/backend/shared/artwork_resolver.py) (iTunes Search),
   the same one radio uses — by **album** first, since one album has one cover
   while a track can sit on a dozen compilations. Best-effort and async; a miss
   leaves `AudioPlayerFull` drawing the disc placeholder
@@ -356,7 +356,7 @@ Shazam; `RadioSource._resolve_track` is the one place that orders them):
   station as the song. Instant and exact, but text only: no artwork
 - **Radio France names its own stations.** Its streams carry no in-band title,
   but Radio France publishes what it plays
-  ([sources/radio/radiofrance.py](https://github.com/leodurandfr/Milo/blob/main/backend/sources/radio/radiofrance.py):
+  ([sources/radio/radiofrance.py](https://github.com/leodurandfr/milo-os/blob/main/backend/sources/radio/radiofrance.py):
   `livemeta/live/{id}/fip_extended`, unauthenticated). The station is
   recognized from the stream URL alone (icecast, HLS and the `direct.*`
   aliases, against a table of its 78 stations), read at the tune and then as
@@ -400,7 +400,7 @@ Shazam; `RadioSource._resolve_track` is the one place that orders them):
     whole life and hands to every service it builds, so neither a station
     change nor a source switch starts them over
 - **Cover art for in-band tracks** is resolved from the artist/title by
-  [shared/artwork_resolver.py](https://github.com/leodurandfr/Milo/blob/main/backend/shared/artwork_resolver.py) (iTunes
+  [shared/artwork_resolver.py](https://github.com/leodurandfr/milo-os/blob/main/backend/shared/artwork_resolver.py) (iTunes
   Search) and patched into the same `track_artwork` field Shazam fills, so both
   paths look identical on screen. The same resolver serves Bluetooth
 - In-band and Shazam expire a stale title so a phantom track cannot stay
@@ -562,7 +562,7 @@ AirPlay 2 does not carry them and the pipeline is fixed at 48 kHz.
   only word of a pause, and at 1 Hz one reached the screen up to a second late)
   for `now_playing` (title/artist/album/album-art URL + position/duration).
   Upstream reports progress only to the Qobuz cloud, so the launcher
-  [rootfs/usr/local/bin/milo-qobuz](https://github.com/leodurandfr/Milo/blob/main/rootfs/usr/local/bin/milo-qobuz) adds
+  [rootfs/usr/local/bin/milo-qobuz](https://github.com/leodurandfr/milo-os/blob/main/rootfs/usr/local/bin/milo-qobuz) adds
   `position_ms`/`duration_ms` to that payload at runtime, and `player_state` /
   `renderer_active` beside it — the player's own state and whether the Qobuz
   cloud has Milō as the app's output. The session follows those two: it opens
@@ -1379,7 +1379,7 @@ An update of Milō on the server is a **trial**, built like a satellite's (see *
 takes an app update* under Multiroom): the release that is leaving installs the new one, and the
 release that arrives decides whether it stays. Everything the update moves is named, before it
 moves, in a journal (`/var/lib/milo/app-update/journal.json`) that both sides read.
-[backend/core/updates/milo_journal.py](https://github.com/leodurandfr/Milo/blob/main/backend/core/updates/milo_journal.py)
+[backend/core/updates/milo_journal.py](https://github.com/leodurandfr/milo-os/blob/main/backend/core/updates/milo_journal.py)
 declares every name the update leaves on disk, the steps in order, the outcomes and the trial's
 numbers; read it rather than a copy. Those names cross a release boundary in both directions —
 the journal one release writes is read by the guard and the backend of the next, and the outcome

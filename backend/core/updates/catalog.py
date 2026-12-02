@@ -83,7 +83,12 @@ PROGRAMS = {
         "commands": {
             "main": ["git", "-C", "/home/milo/milo", "describe", "--tags", "--always"]
         },
-        "repo": "leodurandfr/Milo",
+        # Renamed from leodurandfr/Milo on 2026-12-02. Every release published
+        # before asks the old name, which GitHub redirects here (API, release
+        # downloads, git fetch) only while no repository named "Milo" exists on
+        # the account again: creating one strands those units. Held by
+        # tests/architecture/test_release_channel.py.
+        "repo": "leodurandfr/milo-os",
         "version_regex": r"v?(\d+\.\d+\.\d+)",
         "git_path": "/home/milo/milo",
         "service_name": "milo-backend.service",
@@ -97,11 +102,11 @@ PROGRAMS = {
         # serves both. The sidecar holds its sha256, for the releases installed
         # before signing; a signed release reads the digest from its manifest.
         "frontend_asset_url":
-            "https://github.com/leodurandfr/Milo/releases/download/{tag}/milo-frontend-{tag}.tar.gz",
+            "https://github.com/leodurandfr/milo-os/releases/download/{tag}/milo-frontend-{tag}.tar.gz",
         # The manifest CI writes and the owner signs off GitHub, published beside
         # the frontend; its signature is this URL + `release_signature.SIGNATURE_SUFFIX`.
         "release_manifest_url":
-            "https://github.com/leodurandfr/Milo/releases/download/{tag}/milo-release-{tag}.manifest",
+            "https://github.com/leodurandfr/milo-os/releases/download/{tag}/milo-release-{tag}.manifest",
         # The keys a release is verified with: the running release's
         # rootfs/etc/milo/release-signing.pub, which every update installs.
         "release_signing_key": "/etc/milo/release-signing.pub",

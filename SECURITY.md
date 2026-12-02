@@ -4,7 +4,7 @@
 
 Report it privately, through GitHub's private vulnerability reporting: the **Security** tab of
 this repository, then **Report a vulnerability**
-([direct link](https://github.com/leodurandfr/Milo/security/advisories/new)). Do not open a
+([direct link](https://github.com/leodurandfr/milo-os/security/advisories/new)). Do not open a
 public issue, pull request or discussion for it.
 
 A useful report says:

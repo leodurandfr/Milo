@@ -311,7 +311,7 @@ def diff(old: dict, new: dict, manifests: list) -> dict:
 
 def render(old_ref: str, new_ref: str, changes: dict) -> str:
     """`new_ref` pins the stability link: a tag, or the commit about to be tagged."""
-    stability = f"https://github.com/leodurandfr/Milo/blob/{new_ref}/docs/integration.md#stability"
+    stability = f"https://github.com/leodurandfr/milo-os/blob/{new_ref}/docs/integration.md#stability"
     lines = ["## API and integration changes", ""]
     if not changes["contracted"] and not changes["internal"]:
         return "\n".join(lines + [

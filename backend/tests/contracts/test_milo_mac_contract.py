@@ -1,6 +1,6 @@
 """Offline contract test: Milo-Mac (external macOS client) ⇄ Milo backend.
 
-Milo-Mac (github.com/leodurandfr/Milo-Mac) is a SECOND consumer of the REST +
+Milo-Mac (github.com/leodurandfr/milo-mac) is a SECOND consumer of the REST +
 WebSocket API beyond `frontend/`. It is a separate app, not in this checkout,
 and has no API versioning — so if the backend drops a route or WS event Milo-Mac
 calls, Milo-Mac breaks silently at runtime. This test turns that into a loud

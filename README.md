@@ -39,7 +39,7 @@ step.
 
 <img src="docs/images/icons/music-library.png" width="20" height="20" align="top" alt="">&nbsp;&nbsp;**Music library**, your own files from a USB drive or a network share (SMB, NFS)
 
-<img src="docs/images/icons/macos.png" width="20" height="20" align="top" alt="">&nbsp;&nbsp;**Your Mac's sound**, with low latency, through [Milō Mac](https://github.com/leodurandfr/Milo-Mac)
+<img src="docs/images/icons/macos.png" width="20" height="20" align="top" alt="">&nbsp;&nbsp;**Your Mac's sound**, with low latency, through [Milō Mac](https://github.com/leodurandfr/milo-mac)
 
 Milō is an independent project, not affiliated with or endorsed by Spotify, Apple, TIDAL,
 Qobuz or Shazam, and its integrations with them are unofficial: Spotify Connect runs on
@@ -98,7 +98,7 @@ Every board, screen and default GPIO pin the code supports, generated from it:
 
 ## Installation
 
-1. Download the latest `.img.xz` from [Releases](https://github.com/leodurandfr/Milo/releases).
+1. Download the latest `.img.xz` from [Releases](https://github.com/leodurandfr/milo-os/releases).
 2. Write it to a microSD card (32 GB or more) with
    [Raspberry Pi Imager](https://www.raspberrypi.com/software/) ("Use custom"). If Imager asks
    whether to apply "OS customisation" settings, choose **No**: Milō sets up its own Wi-Fi in its
@@ -139,16 +139,16 @@ Step by step: [Installation](https://milo-audio.com/docs/quick-start/install) an
 Any phone, tablet or computer on the same network opens Milō at **http://milo.local**. Two
 companion apps go further:
 
-- **[Milō Mac](https://github.com/leodurandfr/Milo-Mac)**: sources, volume and multiroom from
+- **[Milō Mac](https://github.com/leodurandfr/milo-mac)**: sources, volume and multiroom from
   the menu bar or keyboard shortcuts, and your Mac's own sound streamed to Milō.
-- **[Milō iOS](https://github.com/leodurandfr/Milo-iOS)**: Milō's interface as an iPhone app, a
+- **[Milō iOS](https://github.com/leodurandfr/milo-ios)**: Milō's interface as an iPhone app, a
   volume widget on the Home Screen, and what Milō plays on the lock screen. It is not on the
   App Store: you install it by building it with Xcode from its repository.
 
 ## Get help
 
 - **Something does not work**: open an
-  [issue](https://github.com/leodurandfr/Milo/issues/new/choose) with the bug report form, and
+  [issue](https://github.com/leodurandfr/milo-os/issues/new/choose) with the bug report form, and
   paste the diagnostic report it asks for (Settings › System › Diagnostic).
 - **A security vulnerability**: never in a public issue. Report it privately, as
   [SECURITY.md](SECURITY.md) explains.

@@ -4963,7 +4963,7 @@ class TestTheMiloInstall:
         # install does not spawn, and the install would have failed on it.
         assert result == {"success": True, "pending": True}
         update_service._satellites.push_client_app_to_fleet.assert_not_awaited()
-        assert all(url.startswith("https://github.com/leodurandfr/Milo/") for url in unit.assets.requested)
+        assert all(url.startswith("https://github.com/leodurandfr/milo-os/") for url in unit.assets.requested)
 
     @pytest.mark.parametrize("refusal, error", [
         (_git("fetch"), "Git fetch failed"),

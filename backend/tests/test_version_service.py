@@ -1406,7 +1406,7 @@ class _MiloGitHub:
         self.release = {
             "tag_name": tag,
             "published_at": "2026-11-21T00:00:00Z",
-            "html_url": f"https://github.com/leodurandfr/Milo/releases/tag/{tag}",
+            "html_url": f"https://github.com/leodurandfr/milo-os/releases/tag/{tag}",
             "assets": assets,
         }
         self.files = files
@@ -1712,7 +1712,7 @@ class TestTheMiloReleaseOffer:
 
         assert row["update_available"] is False
         assert row["refused"] == "signature"
-        assert github.requested == ["https://api.github.com/repos/leodurandfr/Milo/releases/latest"]
+        assert github.requested == ["https://api.github.com/repos/leodurandfr/milo-os/releases/latest"]
 
     @pytest.mark.asyncio
     async def test_a_release_carrying_some_other_asset_is_not_offered(self, version_service):

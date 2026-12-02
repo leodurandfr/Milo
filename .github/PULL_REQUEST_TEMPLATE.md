@@ -24,6 +24,6 @@ at least), and say so if you cut it short. Write "nothing on a unit" when that i
 
 ## Checklist
 
-- [ ] I have read the [Contributor License Agreement](https://github.com/leodurandfr/Milo/blob/main/CLA.md). Opening this pull request accepts it, for this contribution and every one I make afterwards.
+- [ ] I have read the [Contributor License Agreement](https://github.com/leodurandfr/milo-os/blob/main/CLA.md). Opening this pull request accepts it, for this contribution and every one I make afterwards.
 - [ ] The lint floor passes: `ruff check backend/ milo-client/`, `pytest backend/`, `pytest milo-client/`, and in `frontend/` `npm run lint:js`, `npm run lint:css`, `npm run test:run`.
 - [ ] If this changes the API or user-facing behavior, the relevant file in `docs/` is updated.

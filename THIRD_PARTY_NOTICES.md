@@ -177,7 +177,7 @@ under section 3(b) of the GPL version 2 for the components under that version, N
 Linux kernel among them, and under the corresponding terms of the other licenses for the rest.
 
 To ask for it, open an issue in this repository
-([github.com/leodurandfr/Milo/issues](https://github.com/leodurandfr/Milo/issues)) titled
+([github.com/leodurandfr/milo-os/issues](https://github.com/leodurandfr/milo-os/issues)) titled
 "Source request", naming the release tag of the image (Settings › System shows it) and the
 components you want; to ask without a public issue, use the private reporting channel that
 [SECURITY.md](SECURITY.md) describes and say that it is a source request. The answer comes in the

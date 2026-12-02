@@ -51,7 +51,7 @@ permissions:
 jobs:
   backend:
     name: Backend + satellite (ruff + pytest)
-    if: github.event_name != 'schedule' || github.repository == 'leodurandfr/Milo'
+    if: github.event_name != 'schedule' || github.repository == 'leodurandfr/milo-os'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -100,7 +100,7 @@ jobs:
 
   frontend:
     name: Frontend (eslint + stylelint + vitest)
-    if: github.event_name != 'schedule' || github.repository == 'leodurandfr/Milo'
+    if: github.event_name != 'schedule' || github.repository == 'leodurandfr/milo-os'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -145,7 +145,7 @@ jobs:
   # on main as plain commits, and a merged branch's lines are read in its own.
   secrets:
     name: Secrets (gitleaks)
-    if: github.event_name != 'schedule' || github.repository == 'leodurandfr/Milo'
+    if: github.event_name != 'schedule' || github.repository == 'leodurandfr/milo-os'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     # The one place the scanner is pinned: a release asset named by its version
@@ -231,7 +231,7 @@ jobs:
     # when build-image.yml calls this file (`inputs.ref` set): an image build
     # has nothing to learn from it. Nor on a fork: the issue it opens would land
     # in the fork, about a snapshot only this repository refreshes.
-    if: github.repository == 'leodurandfr/Milo' && github.event_name != 'pull_request' && !inputs.ref
+    if: github.repository == 'leodurandfr/milo-os' && github.event_name != 'pull_request' && !inputs.ref
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     # Never block a merge or redden the run: a network/repo hiccup or an upstream
@@ -252,7 +252,7 @@ jobs:
         with:
           python-version: '3.13'
       - name: Clone upstream Milo-Mac (public)
-        run: git clone --depth 1 https://github.com/leodurandfr/Milo-Mac /tmp/milo-mac
+        run: git clone --depth 1 https://github.com/leodurandfr/milo-mac /tmp/milo-mac
       - name: Compare vendored snapshot to upstream
         id: check
         continue-on-error: true

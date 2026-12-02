@@ -58,7 +58,7 @@ Both sides ship in the same commit, so there is no versioning and no shim — wi
 
 ## External API clients — Milo-Mac and Milo-iOS (read before deleting any route or WS event)
 
-The REST + WebSocket API has **two** consumers outside this checkout: **Milo-Mac** (`github.com/leodurandfr/Milo-Mac`), a macOS app that remotely drives a unit and streams via ROC, and **Milo-iOS** (`github.com/leodurandfr/Milo-iOS`), a widget + App Intents app. **A route or WS event with no caller in `frontend/src/` is NOT necessarily dead.**
+The REST + WebSocket API has **two** consumers outside this checkout: **Milo-Mac** (`github.com/leodurandfr/milo-mac`), a macOS app that remotely drives a unit and streams via ROC, and **Milo-iOS** (`github.com/leodurandfr/milo-ios`), a widget + App Intents app. **A route or WS event with no caller in `frontend/src/` is NOT necessarily dead.**
 
 `cf430ae6` deleted `GET /api/settings/dock-apps` as "Milo-Mac-only" once the Mac had converged on `/bulk`. Milo-iOS' client layer targets it too, had no manifest, and nothing here recorded it — found only by writing the second contract. The break is **latent, not live**: no caller reaches `getDockApps` in the published build, so nobody is broken. That is the argument, not a weaker version of it — the deletion was made on a belief about consumers that nothing could confirm, and it happened to be wrong in a place that happened not to matter. **Two manifests now, one procedure: grep neither, read both.**
 
@@ -83,7 +83,7 @@ Milo-Mac couples to REST paths/methods + request/response keys, and to WS `(cate
 
 ### Milo-Android — a web view, so no contract
 
-**Milo-Android** (`github.com/leodurandfr/Milo-Android`) is a third app, for an Android phone in the household: a single `WebView` loading `http://milo.local`, with no API call of its own. It therefore needs no manifest — it consumes the frontend, which ships in the same commit as the backend. Two things couple it to this checkout: its user agent, which it **replaces whole** with `Milo-Android-App/1.0` (so it carries no `Mobi`; `utils/phone.js` names it, so Dock › Volume counts it as a phone's browser), and the `android-app` class it adds to `<body>` after each load, which nothing reads today. It is behind the other two (last commit 2025-08) and due for work. Change the user agent on one side only and the app silently becomes a computer's browser.
+**Milo-Android** (`github.com/leodurandfr/milo-android`) is a third app, for an Android phone in the household: a single `WebView` loading `http://milo.local`, with no API call of its own. It therefore needs no manifest — it consumes the frontend, which ships in the same commit as the backend. Two things couple it to this checkout: its user agent, which it **replaces whole** with `Milo-Android-App/1.0` (so it carries no `Mobi`; `utils/phone.js` names it, so Dock › Volume counts it as a phone's browser), and the `android-app` class it adds to `<body>` after each load, which nothing reads today. It is behind the other two (last commit 2025-08) and due for work. Change the user agent on one side only and the app silently becomes a computer's browser.
 
 ## Backend architecture
 

@@ -1,6 +1,6 @@
 # Vendored Milo-iOS snapshot
 
-The files from [Milo-iOS](https://github.com/leodurandfr/Milo-iOS) that carry the
+The files from [Milo-iOS](https://github.com/leodurandfr/milo-ios) that carry the
 whole wire surface, committed verbatim so `test_milo_ios_contract.py` can check
 the manifest against the real app **with no network**:
 

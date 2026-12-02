@@ -1,8 +1,8 @@
 # API overview
 
 Milō's backend is a [FastAPI](https://fastapi.tiangolo.com/) app (`backend/`). The Vue
-frontend, the on-device kiosk, and the companion apps ([Milo-Mac](https://github.com/leodurandfr/Milo-Mac)
-and [Milo-iOS](https://github.com/leodurandfr/Milo-iOS)) all drive a unit over the **same wire
+frontend, the on-device kiosk, and the companion apps ([Milo-Mac](https://github.com/leodurandfr/milo-mac)
+and [Milo-iOS](https://github.com/leodurandfr/milo-ios)) all drive a unit over the **same wire
 surface: a REST API + a single WebSocket**.
 
 This page maps that surface at the *router-group* level — a quick mental model of the app.
@@ -17,8 +17,8 @@ exhaustive listings are generated from the code at each release and checked agai
 | Source commands and their parameters | [Source commands](reference/commands.md) |
 | Interactive docs (Swagger UI) | `http://milo.local/api/docs` (ReDoc: `/api/redoc`) |
 | OpenAPI schema (JSON) | `http://milo.local/api/openapi.json` |
-| Milo-Mac wire contract (pinned) | [`backend/tests/contracts/milo_mac_contract.json`](https://github.com/leodurandfr/Milo/blob/main/backend/tests/contracts/milo_mac_contract.json) |
-| Milo-iOS wire contract (pinned) | [`backend/tests/contracts/milo_ios_contract.json`](https://github.com/leodurandfr/Milo/blob/main/backend/tests/contracts/milo_ios_contract.json) |
+| Milo-Mac wire contract (pinned) | [`backend/tests/contracts/milo_mac_contract.json`](https://github.com/leodurandfr/milo-os/blob/main/backend/tests/contracts/milo_mac_contract.json) |
+| Milo-iOS wire contract (pinned) | [`backend/tests/contracts/milo_ios_contract.json`](https://github.com/leodurandfr/milo-os/blob/main/backend/tests/contracts/milo_ios_contract.json) |
 
 > Swagger UI loads its scripts from a CDN, so `/api/docs` needs the internet;
 > `/api/openapi.json` does not.
@@ -88,7 +88,7 @@ cover-art proxy, storage spaces, share wizard).
 There is **no authentication**: Milō is a LAN appliance, and being on the network is what grants
 access. Every request is answered by the same backend whether it comes from the screen, a phone or
 a script. Two checks guard against a *foreign web page* driving a browser that happens to be on the
-LAN ([`backend/api/middleware.py`](https://github.com/leodurandfr/Milo/blob/main/backend/api/middleware.py));
+LAN ([`backend/api/middleware.py`](https://github.com/leodurandfr/milo-os/blob/main/backend/api/middleware.py));
 both answer `403 {"status": "error", "message": "Untrusted request origin"}`:
 
 - **`Host`, on every HTTP request.** It must be a name or address the unit is reached by: `localhost`,
@@ -153,13 +153,13 @@ answers with `system/initial_state`, whose `state` key is the whole audio state 
 
 Every `(category, type)` pair is listed in the [WebSocket reference](reference/ws-events.md);
 this page describes the audio ones. Each pair is
-one class in [`backend/core/models/ws_events.py`](https://github.com/leodurandfr/Milo/blob/main/backend/core/models/ws_events.py),
+one class in [`backend/core/models/ws_events.py`](https://github.com/leodurandfr/milo-os/blob/main/backend/core/models/ws_events.py),
 whose fields are exactly the event's `data`.
 
 ### The audio state
 
 The audio wire is **one object**, `AudioState`
-([audio_wire.py](https://github.com/leodurandfr/Milo/blob/main/backend/core/models/audio_wire.py)), and it is the same everywhere:
+([audio_wire.py](https://github.com/leodurandfr/milo-os/blob/main/backend/core/models/audio_wire.py)), and it is the same everywhere:
 `GET /api/audio/state` returns it, the `data` of `source/state` *is* it, and `system/initial_state`
 carries it under `state` (next to `setup_completed`, `hotspot_active` and `server_instance` — an id
 drawn per backend process, so a client can tell a restarted backend from a reconnect to the same
@@ -245,9 +245,9 @@ reason comes from and the CTAs.
 ## What the companion apps pin
 
 The routes and events Milo-Mac and Milo-iOS depend on are listed in two manifests, checked on every
-`pytest` run against the backend: the [Milo-Mac contract](https://github.com/leodurandfr/Milo/blob/main/backend/tests/contracts/milo_mac_contract.json)
+`pytest` run against the backend: the [Milo-Mac contract](https://github.com/leodurandfr/milo-os/blob/main/backend/tests/contracts/milo_mac_contract.json)
 (REST routes, `(category, type)` pairs across `source`, `volume`, `routing`, `settings` and
-`multiroom`, and the payload fields it reads) and the [Milo-iOS contract](https://github.com/leodurandfr/Milo/blob/main/backend/tests/contracts/milo_ios_contract.json)
+`multiroom`, and the payload fields it reads) and the [Milo-iOS contract](https://github.com/leodurandfr/milo-os/blob/main/backend/tests/contracts/milo_ios_contract.json)
 (REST only — a widget cannot hold a socket — and the response fields it reads). **Read the
 manifests for the list**; a summary here would be a second copy that drifts.
 

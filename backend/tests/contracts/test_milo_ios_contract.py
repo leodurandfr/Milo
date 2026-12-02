@@ -1,6 +1,6 @@
 """Offline contract test: Milo-iOS (external iOS client) ⇄ Milo backend.
 
-Milo-iOS (github.com/leodurandfr/Milo-iOS) is a THIRD consumer of the REST API
+Milo-iOS (github.com/leodurandfr/milo-ios) is a THIRD consumer of the REST API
 beyond `frontend/` and Milo-Mac. Its consumers are short-lived processes — a
 WidgetKit timeline entry, App Intents — so it holds no WebSocket and cannot be
 told about anything: every dependency it has is a route it calls and a field it

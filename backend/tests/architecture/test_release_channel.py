@@ -780,6 +780,18 @@ def test_inspect_image_skips_a_ref_that_is_not_a_tag(tmp_path):
 # free; renaming or removing one costs a reflash of every unit.
 
 FROZEN_REPO = "leodurandfr/Milo"
+# The repository was renamed on 2026-12-02. Every release published before asks
+# FROZEN_REPO, and reaches this one through GitHub's redirect (the API, the
+# release downloads and git fetch all follow it), which lasts only while no
+# repository named "Milo" exists on the account again. So the catalog may name
+# either; the asset names below stay frozen under both.
+RENAMED_REPO = "leodurandfr/milo-os"
+
+
+def _under_either_name(url: str) -> set[str]:
+    """A frozen URL, as the old name spells it and as the renamed one does."""
+    return {url, url.replace(f"/{FROZEN_REPO}/", f"/{RENAMED_REPO}/")}
+
 FROZEN_LATEST_ENDPOINT = "https://api.github.com/repos/{repo}/releases/latest"
 FROZEN_FRONTEND_ASSET_URL = (
     "https://github.com/leodurandfr/Milo/releases/download/{tag}/milo-frontend-{tag}.tar.gz"
@@ -818,7 +830,7 @@ def test_the_endpoint_and_the_asset_names_a_unit_asks_for_are_frozen(workflow):
     """What the release installed on a unit asks GitHub for, and the names it
     then downloads, are the names every later release publishes."""
     milo = PROGRAMS["milo"]
-    assert milo["repo"] == FROZEN_REPO, (
+    assert milo["repo"] in (FROZEN_REPO, RENAMED_REPO), (
         f"the offer now asks {milo['repo']!r}: every unit on an earlier release keeps asking "
         f"{FROZEN_REPO!r}, and is offered whatever is published there"
     )
@@ -828,7 +840,7 @@ def test_the_endpoint_and_the_asset_names_a_unit_asks_for_are_frozen(workflow):
         f"version.py no longer asks {FROZEN_LATEST_ENDPOINT}: the unit's own answer to "
         "'which release is current' would come from elsewhere than every earlier unit's"
     )
-    assert milo["frontend_asset_url"] == FROZEN_FRONTEND_ASSET_URL, (
+    assert milo["frontend_asset_url"] in _under_either_name(FROZEN_FRONTEND_ASSET_URL), (
         "the frontend asset moved: every unit on an earlier release downloads "
         f"{FROZEN_FRONTEND_ASSET_URL}, which the next release would no longer publish"
     )
@@ -980,7 +992,7 @@ def test_what_a_unit_verifies_a_release_by_is_frozen(workflow):
     good — the update is the only way N's code changes."""
     from backend.core.updates import release_signature
 
-    assert PROGRAMS["milo"]["release_manifest_url"] == FROZEN_RELEASE_MANIFEST_URL
+    assert PROGRAMS["milo"]["release_manifest_url"] in _under_either_name(FROZEN_RELEASE_MANIFEST_URL)
     assert release_signature.SIGNATURE_SUFFIX == FROZEN_SIGNATURE_SUFFIX
     assert release_signature.SIGNING_NAMESPACE == FROZEN_SIGNING_NAMESPACE
     assert release_signature.SIGNER_IDENTITY == FROZEN_SIGNER_IDENTITY

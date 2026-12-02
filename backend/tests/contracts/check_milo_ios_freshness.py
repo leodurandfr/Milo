@@ -2,7 +2,7 @@
 """Freshness check: does Milo-iOS' real source still match what we vendor + enforce?
 
 Same two-guard shape as `check_milo_mac_freshness.py`, for the OTHER external
-client (github.com/leodurandfr/Milo-iOS — an iOS app whose surface is a widget
+client (github.com/leodurandfr/milo-ios — an iOS app whose surface is a widget
 extension and App Intents):
 
   * OFFLINE, BLOCKING (test_milo_ios_contract.py, every pytest run):

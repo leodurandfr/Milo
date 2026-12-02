@@ -6,7 +6,7 @@ body:
     attributes:
       value: |
         Thanks for taking the time. A security vulnerability does not belong here: report it
-        privately, as [SECURITY.md](https://github.com/leodurandfr/Milo/blob/main/SECURITY.md) says.
+        privately, as [SECURITY.md](https://github.com/leodurandfr/milo-os/blob/main/SECURITY.md) says.
   - type: input
     id: version
     attributes:

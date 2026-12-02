@@ -9,7 +9,7 @@ dependency on this backend:
 | `WebSocketService.swift` | every WS `(category, type)` Milo-Mac handles (`switch (category, eventType)`) |
 | `MiloAudioState.swift` | every key of the audio state it decodes — byte-identical to Milo-iOS' `Shared/MiloAudioState.swift` |
 
-**Source:** `github.com/leodurandfr/Milo-Mac`, path `Milo Mac/`, at the commit
+**Source:** `github.com/leodurandfr/milo-mac`, path `Milo Mac/`, at the commit
 `../milo_mac_contract.json` names in `_snapshot.upstream_commit` (the enforced
 record; this line is prose).
 

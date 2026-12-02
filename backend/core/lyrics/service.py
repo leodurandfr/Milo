@@ -71,7 +71,7 @@ _MEM_CACHE_MAX = 256
 # from memory — for a catalogue that gains entries daily.
 _NEGATIVE_TTL = 7 * 24 * 3600
 # LRCLIB asks callers to identify themselves with a User-Agent.
-_USER_AGENT = "Milo/1.0 (https://github.com/leodurandfr/milo)"
+_USER_AGENT = "Milo/1.0 (https://github.com/leodurandfr/milo-os)"
 
 # What a cached record must carry to be served. Anything else on disk is a miss.
 _CACHE_FIELDS = ("found", "synced", "plain", "checked_at")

@@ -47,7 +47,7 @@ jobs:
   # commit's stage and frontend around another commit's checkout.
   vars:
     name: Resolve what is being built
-    if: github.event_name != 'schedule' || github.repository == 'leodurandfr/Milo'
+    if: github.event_name != 'schedule' || github.repository == 'leodurandfr/milo-os'
     runs-on: ubuntu-24.04
     outputs:
       milo_ref: ${{ steps.set.outputs.milo_ref }}
@@ -416,7 +416,7 @@ jobs:
           } >> "$GITHUB_OUTPUT"
 
       - name: Create GitHub Release
-        if: needs.vars.outputs.is_release == 'true' && github.repository == 'leodurandfr/Milo'
+        if: needs.vars.outputs.is_release == 'true' && github.repository == 'leodurandfr/milo-os'
         uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
         with:
           # Append-only, the image first: release N downloads by these names.
