@@ -172,8 +172,9 @@ const navigation = inject(PLAYER_NAVIGATION, null);
 // reported here. On the kiosk nothing follows the finger: the swipe drops the
 // player the moment it is seen going down — down a little, fast, while it fades
 // out — square-cornered and with no veil, since it is the screen, not a card
-// over it. The cover drops it the same way, so the two ways back leave alike.
-// The leave every view shares rises, which read against a finger going down; it
+// over it. The cover drops it that same way on both screens, the phone's
+// included, square-cornered there too: a tap is a leave, not a pull. The leave
+// every view shares rises, which read against a finger going down; it
 // still plays after the drop, on a player already gone.
 const { isMobile } = useIsMobile();
 const pull = usePullToDismiss({
@@ -183,9 +184,7 @@ const pull = usePullToDismiss({
 });
 
 function back() {
-  if (!navigation) return;
-  if (isMobile.value) navigation.back();
-  else pull.drop();
+  if (navigation) pull.drop();
 }
 
 // Fully rounded within the first pixels of the pull: the corners are what say
@@ -196,7 +195,7 @@ const ROUNDED_AT_PX = 32;
 const sheetStyle = computed(() => {
   if (!pull.active.value) return null;
   const timing = pull.timing.value;
-  const radius = isMobile.value
+  const radius = isMobile.value && !pull.dropping.value
     ? `calc(var(--radius-06) * ${Math.min(1, pull.offset.value / ROUNDED_AT_PX)})`
     : null;
   return {
