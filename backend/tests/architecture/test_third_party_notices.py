@@ -60,6 +60,8 @@ OFFER_SECTION = "6. Written offer for source code"
 # The licenses whose terms ask for the source with the binary: the ones the
 # written offer has to name a program under.
 COPYLEFT = re.compile(r"\b(GPL|LGPL|MPL|CeCILL|CECILL)")
+# How a section 1 row says the image does not carry its program.
+NOT_IN_THE_IMAGE = "not in the image"
 
 
 # --------------------------------------------------------------------------- #
@@ -175,10 +177,14 @@ def offer_problems(text: str) -> list[str]:
     sections = _sections(text)
     offer = sections[OFFER_SECTION]
     assert "three years" in offer and "3(b)" in offer, offer[:300]
+    # A program no image carries is not distributed by the project, so it is
+    # not the offer's to name: its row says so first in "In the image as"
+    # (go-librespot, which a unit downloads itself, core/installs/).
     copyleft = [
         _program_name(row["Program"])
         for row in _table(sections[MANIFEST_SECTION])
         if COPYLEFT.search(row["License"])
+        and not row["In the image as"].startswith(NOT_IN_THE_IMAGE)
     ]
     assert len(copyleft) >= 3, copyleft
     return [f"the written offer does not name {name}" for name in copyleft if name not in offer]
@@ -304,6 +310,19 @@ def test_a_moved_commit_is_caught(text):
     manifest["ROC_TOOLKIT_COMMIT"] = "0" * 40
     assert any("ROC_TOOLKIT_VERSION: the source does not name the commit" in p
                for p in manifest_problems(text, manifest))
+
+
+def test_a_program_the_image_does_not_carry_is_not_the_offers_to_name(text):
+    """go-librespot is GPL and downloaded by the unit: the offer leaves it out.
+    The same row claiming the image carried it is held to the offer again."""
+    offer_start = text.index(f"## {OFFER_SECTION}")
+    assert "go-librespot" not in text[offer_start:]
+    carried = text.replace(
+        "| not in the image: upstream's arm64 binary, downloaded by the unit (section 2) |",
+        "| upstream's arm64 binary |",
+    )
+    assert carried != text
+    assert offer_problems(carried) == ["the written offer does not name go-librespot"]
 
 
 def test_a_copyleft_program_missing_from_the_offer_is_caught(text):

@@ -125,7 +125,7 @@
                         <AppIcon :name="getProgramIcon(key)" :size="48" class="program-icon" />
                         <span class="program-name heading-4">{{ getProgramDisplayName(program, key) }}</span>
                         <span class="program-version text-mono-medium">
-                          {{ getVersionLabel(key) }} {{ getLocalInstalledVersion(program) || t('updates.notAvailable') }}
+                          {{ getVersionLabel(key) }} {{ installedLabel(program) }}
                           <span v-if="rows[key].update" class="version-new">> {{ rows[key].update.version }}</span>
                         </span>
                         <div v-if="rows[key].checkFailed" class="program-failure">
@@ -700,6 +700,16 @@ function getLocalInstalledVersion(program) {
   const versions = program.installed?.versions || {};
   const versionValues = Object.values(versions);
   return versionValues.length > 0 ? versionValues[0] : null;
+}
+
+// A program this unit does not have yet is not "not available": the unit
+// installs it itself once online (backend/core/installs/), go-librespot first.
+function installedLabel(program) {
+  const version = getLocalInstalledVersion(program);
+  if (version) return version;
+  return program.installed?.status === 'not_installed'
+    ? t('updates.notInstalledYet')
+    : t('updates.notAvailable');
 }
 
 function getLocalLatestVersion(program) {

@@ -551,6 +551,7 @@
     "error": "无法加载更新。",
     "retry": "重试",
     "notAvailable": "不可用",
+    "notInstalledYet": "尚未安装",
     "update": "更新",
     "updating": "正在更新…",
     "errorDetectingSatellites": "检测 Milō Client 时出错",

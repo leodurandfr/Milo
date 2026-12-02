@@ -551,6 +551,7 @@
     "error": "अपडेट लोड नहीं हो सके।",
     "retry": "पुनः प्रयास करें",
     "notAvailable": "उपलब्ध नहीं",
+    "notInstalledYet": "अभी इंस्टॉल नहीं हुआ",
     "update": "अपडेट करें",
     "updating": "अपडेट हो रहा है…",
     "errorDetectingSatellites": "सैटेलाइट का पता लगाने में त्रुटि",

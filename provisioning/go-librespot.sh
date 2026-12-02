@@ -1,8 +1,8 @@
 #!/bin/bash
 # Milo - go-librespot configuration (Spotify Connect)
 #
-# Writes go-librespot's config.yml. The binary is downloaded by
-# pi-gen/stage-milo/01-install-audio.
+# Writes go-librespot's config.yml. The binary is not in the image: a unit
+# installs it itself once its link is up (backend/core/installs/).
 #
 # Sourced by pi-gen/stage-milo during the image build.
 
@@ -13,7 +13,7 @@ MILO_DATA_DIR="${MILO_DATA_DIR:-/var/lib/milo}"
 
 # Write /var/lib/milo/go-librespot/config.yml. Kept separate from the binary
 # download so the pi-gen image build can reuse it as the single source of truth
-# (pi-gen installs the binary in its own audio stage). Inline-copying this block
+# (the unit installs the binary itself, at its first start online). Inline-copying this block
 # is exactly how the pi-gen image drifted and shipped without zeroconf_backend.
 configure_go_librespot() {
     mkdir -p "$MILO_DATA_DIR/go-librespot"

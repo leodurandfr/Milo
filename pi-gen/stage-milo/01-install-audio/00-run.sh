@@ -12,16 +12,11 @@ source "$(dirname "${BASH_SOURCE[0]}")/../dependencies.env"
 # its root helper check theirs: `sha256sum -c` exits non-zero on a mismatch, and
 # `bash -e` stops the build there.
 
-# go-librespot
-on_chroot << CHROOT
-cd /tmp
-wget -q "https://github.com/devgianlu/go-librespot/releases/download/v${GO_LIBRESPOT_VERSION}/go-librespot_linux_arm64.tar.gz"
-echo "${GO_LIBRESPOT_SHA256}  go-librespot_linux_arm64.tar.gz" | sha256sum -c -
-tar -xzf go-librespot_linux_arm64.tar.gz
-cp go-librespot /usr/local/bin/
-chmod +x /usr/local/bin/go-librespot
-rm -f go-librespot_linux_arm64.tar.gz go-librespot
-CHROOT
+# go-librespot (Spotify Connect) is not here on purpose: the image carries no
+# unofficial client of a streaming service. A unit installs it itself, from its
+# upstream, at the version and digest dependencies.env declares, once the link
+# is up (backend/core/installs/). Its config.yml is Milō's and is written by
+# provisioning/go-librespot.sh in a later stage.
 
 # Navidrome (Music Library catalog engine — single static Go binary)
 on_chroot << CHROOT

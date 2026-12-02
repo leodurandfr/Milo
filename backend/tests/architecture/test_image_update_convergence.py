@@ -379,8 +379,8 @@ def _mode_verdict(line: str) -> str | None:
 # and every line that installs something not declared must match one.
 IMAGE_ONLY_LINES = {
     # The programs dependencies.env pins
-    r"^cp (?:go-librespot|navidrome|camilladsp) /usr/local/bin/$"
-    r"|^chmod \+x /usr/local/bin/(?:go-librespot|navidrome|camilladsp)$":
+    r"^cp (?:navidrome|camilladsp) /usr/local/bin/$"
+    r"|^chmod \+x /usr/local/bin/(?:navidrome|camilladsp)$":
         "a dependencies.env program; the Update Manager installs every later version",
     r"apt-get install -y \"\./snap(?:server|client)_":
         "the snapcast .debs dependencies.env pins; the Update Manager installs every later version",

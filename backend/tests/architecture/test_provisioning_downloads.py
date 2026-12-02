@@ -9,7 +9,7 @@ failure is *silenced* ends nothing and ships an image missing a package.
 Two rules:
 
   * **Every download names its pin.** A fetch built from a `*_VERSION` that
-    `dependencies.env` declares *should* abort: a Milō without go-librespot is
+    `dependencies.env` declares *should* abort: a Milō without CamillaDSP is
     not a Milō, and failing loudly beats a half-provisioned unit. The one fetch
     that named nothing was Waveshare's Brightness.zip, taken from the vendor's
     site unverified and its `install.sh` run as root under `|| true`, so

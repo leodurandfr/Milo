@@ -381,7 +381,7 @@ check "plymouth default theme is milo" \
 # --------------------------------------------------------------------------
 section "Binaries the appliance cannot run without"
 # --------------------------------------------------------------------------
-for b in go-librespot navidrome camilladsp snapserver snapclient shairport-sync nqptp cage chromium mpv; do
+for b in navidrome camilladsp snapserver snapclient shairport-sync nqptp cage chromium mpv; do
     if compgen -G "${ROOT%/}/usr/{bin,local/bin,sbin,local/sbin}/$b" >/dev/null 2>&1 \
        || [[ -x "${ROOT%/}/usr/bin/$b" || -x "${ROOT%/}/usr/local/bin/$b" || -x "${ROOT%/}/usr/sbin/$b" || -x "${ROOT%/}/usr/local/sbin/$b" ]]; then
         ok "binary $b"
@@ -419,6 +419,11 @@ image_check "no AAC build marker in the image (the unit builds AAC itself)" \
       "! [ -e '${ROOT%/}/var/lib/milo/bluealsa-aac' ]"
 check "the unit's AAC build of BlueALSA is installed" \
       "[ -x '${ROOT%/}/usr/local/bin/milo-bluealsa-aac' ] && [ -f '${ROOT%/}/etc/systemd/system/milo-bluealsa-aac.service' ]"
+# The image distributes no unofficial client of a streaming service: a unit
+# installs go-librespot itself once its link is up (backend/core/installs/), so a
+# unit in service holds it and only an image is refused for it.
+image_check "no go-librespot in the image (a unit installs it once online)" \
+      "! [ -e '${ROOT%/}/usr/local/bin/go-librespot' ]"
 # Tidal's SDK and iFi's device certificate are not ours to redistribute either:
 # a unit builds the runtime tree itself the first time Tidal is selected, so a
 # unit in service may hold it and only an image is refused for it.

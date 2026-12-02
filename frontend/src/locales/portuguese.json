@@ -551,6 +551,7 @@
     "error": "Não foi possível carregar as atualizações.",
     "retry": "Tentar novamente",
     "notAvailable": "Não disponível",
+    "notInstalledYet": "Ainda não instalado",
     "update": "Atualizar",
     "updating": "A atualizar…",
     "errorDetectingSatellites": "Erro ao detetar satélites",

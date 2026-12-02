@@ -128,6 +128,7 @@ These are shared by every source; they break for all of them at once.
 
 | Check | Expected observable | Set |
 |---|---|---|
+| First start (go-librespot installed by the unit) | On a freshly flashed unit, after the wizard's reboot: `/usr/local/bin/go-librespot` is absent from the card as flashed (`pi-gen/inspect-image.sh` passes), and within seconds of the link coming up `journalctl -u milo-backend` shows `Installing go-librespot (the image does not carry it)` then `go-librespot installed in … s`, and `/usr/local/bin/go-librespot` is root-owned. Settings › Updates reads the validated version. Second pass, the cable and WiFi cut before the first start: Spotify's card reads "No internet", nothing is downloaded; select Spotify, restore the link: the card reads "Installing…", then Milō appears in the Spotify app with no second tap. Third pass, with `GO_LIBRESPOT_SHA256` altered in the checkout's `dependencies.env` before the backend starts: the card reads "Download failed", the binary is absent, and nothing is downloaded again until the link comes back or Spotify is selected (put the digest back) | targeted |
 | Discovery | "Milō" appears in the Spotify app's device list | smoke |
 | Handoff | Selecting it starts audio on Milō within a few seconds | smoke |
 | Metadata | Album artwork, title, artist appear and change with the track | smoke |

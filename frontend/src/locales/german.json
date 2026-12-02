@@ -551,6 +551,7 @@
     "error": "Die Aktualisierungen konnten nicht geladen werden.",
     "retry": "Erneut versuchen",
     "notAvailable": "Nicht verfügbar",
+    "notInstalledYet": "Noch nicht installiert",
     "update": "Aktualisieren",
     "updating": "Wird aktualisiert…",
     "errorDetectingSatellites": "Fehler beim Erkennen von Satelliten",

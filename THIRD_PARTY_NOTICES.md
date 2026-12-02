@@ -17,7 +17,7 @@ licenses opens it; every image carries it at the root of the Milō checkout.
 ## 1. Programs pinned by the dependency manifest
 
 The image builds or installs each one at the version [dependencies.env](dependencies.env)
-declares for this release. The six that Settings › Updates installs are downloaded by the unit
+declares for this release, except go-librespot, which the unit downloads itself (section 2). The six that Settings › Updates installs are downloaded by the unit
 itself, from the same upstream, when it updates them. Milō does not patch their sources;
 qobuz-proxy alone runs with five adaptations Milō applies at launch, binding to upstream's names,
 from `rootfs/usr/local/bin/milo-qobuz` in this repository.
@@ -25,7 +25,7 @@ from `rootfs/usr/local/bin/milo-qobuz` in this repository.
 
 | Program | Version | Manifest line | License | Source | In the image as |
 |---|---|---|---|---|---|
-| go-librespot (Spotify Connect) | 0.10.7 | `GO_LIBRESPOT_VERSION` | GPL-3.0 (to confirm: `-only` or `-or-later`) | https://github.com/devgianlu/go-librespot/tree/v0.10.7 | upstream's arm64 binary |
+| go-librespot (Spotify Connect) | 0.10.7 | `GO_LIBRESPOT_VERSION` | GPL-3.0 (to confirm: `-only` or `-or-later`) | https://github.com/devgianlu/go-librespot/tree/v0.10.7 | not in the image: upstream's arm64 binary, downloaded by the unit (section 2) |
 | shairport-sync (AirPlay 2) | 5.6.3 | `SHAIRPORT_SYNC_VERSION` | MIT, with BSD-3-Clause and ISC parts (file by file, as upstream's `LICENSES` lists) | https://github.com/mikebrady/shairport-sync/tree/5.6.3 | built from the tag's source archive |
 | NQPTP (AirPlay 2 timing) | 1.2.9 | `NQPTP_VERSION` | GPL-2.0-only | https://github.com/mikebrady/nqptp/tree/1.2.9 | built from the tag's source archive |
 | Snapcast (snapserver, snapclient) | 0.35.0 | `SNAPCAST_VERSION` | GPL-3.0-or-later | https://github.com/snapcast/snapcast/tree/v0.35.0 | upstream's arm64 Debian packages |
@@ -37,6 +37,10 @@ from `rootfs/usr/local/bin/milo-qobuz` in this repository.
 
 ## 2. Downloaded by a unit, never carried by an image
 
+- **go-librespot (Spotify Connect).** An unofficial Spotify Connect client, so no image carries
+  it: a unit downloads upstream's arm64 release, at the version section 1 names and checked
+  against the sha256 `dependencies.env` declares, as soon as it has internet and Spotify is in
+  the Dock. Its source is upstream's tag, linked in section 1.
 - **Tidal Connect.** Tidal's proprietary daemon, with iFi's device certificate, published as the
   container image `edgecrush3r/tidal-connect` and pinned by digest in
   `provisioning/tidal_connect_runtime.py`. It is not free software and not Milō's to
@@ -146,7 +150,7 @@ The names and logos of the services Milō plays from are their owners' trademark
 Some components above are licensed under the GNU General Public License, version 2 or 3 (GPL),
 the GNU Lesser General Public License (LGPL), the Mozilla Public License 2.0 (MPL) or the CeCILL
 licenses, and a Milō image carries them in object code form. Among them: NQPTP (GPL-2.0-only),
-go-librespot, Snapcast, CamillaDSP and Navidrome (GPL-3.0), BlueALSA (linked against the GPL
+Snapcast, CamillaDSP and Navidrome (GPL-3.0), BlueALSA (linked against the GPL
 `libbluetooth`), Roc Toolkit (MPL-2.0, with OpenFEC under CECILL-C), and the GPL and LGPL packages of the
 operating system in section 3, the Linux kernel first.
 

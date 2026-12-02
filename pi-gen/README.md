@@ -25,7 +25,7 @@ This uses [pi-gen](https://github.com/RPi-Distro/pi-gen), the official Raspberry
 | Stage | Purpose |
 |---|---|
 | `00-install-deps` | Every APT package `system-manifest.env` names (Chromium included), the `milo` user's device groups (PulseAudio is removed later, in `01-install-audio`, once roc-toolkit no longer needs `libpulse-dev`) |
-| `01-install-audio` | Pre-compiled binaries (go-librespot, CamillaDSP, Snapcast) + compiled audio software (shairport-sync, NQPTP, bluez-alsa, roc-toolkit), then cloud-init purged |
+| `01-install-audio` | Pre-compiled binaries (CamillaDSP, Navidrome, Snapcast — never go-librespot, which a unit installs itself once online) + compiled audio software (shairport-sync, NQPTP, bluez-alsa, roc-toolkit), then cloud-init purged |
 | `02-install-milo` | Clone repo, Python venvs, install the prebuilt frontend artifact (never built in the stage), deploy configs (ALSA, Nginx, Avahi, systemd services) |
 | `03-configure` | Plymouth splash, IR remote, udev rules, sudoers, then the system manifest's boot lines (cmdline.txt, config.txt) and unit states, applied by `milo-deploy-update apply-system-manifest` — the code every Milō update applies them with |
 
