@@ -382,3 +382,34 @@ async def test_a_marker_that_appears_before_the_install_ends_starts_nothing(tmp_
     held.set()
     await until(lambda: service.reason(AudioSource.SPOTIFY) is None)
     await idle(service)
+
+
+async def test_an_unknown_level_at_boot_waits_for_full(tmp_path, mock_settings_service):
+    """Right after a boot the level reads unknown until NetworkManager has
+    probed: installs tried then failed on name resolution (a fresh card,
+    2026-12-02). They wait for the first full level instead."""
+    service, installs, link, _ = make(tmp_path, mock_settings_service, level=ConnectivityLevel.UNKNOWN)
+
+    await service.initialize()
+    for _ in range(20):
+        await asyncio.sleep(0.005)
+    assert installs.calls == []
+    assert service.reason(AudioSource.SPOTIFY) == "installing"
+
+    link.comes_back()
+    await until(lambda: service.reason(AudioSource.SPOTIFY) is None)
+    await idle(service)
+    assert installs.calls == ["daemon-spotify"]
+
+
+async def test_a_level_unknown_for_good_fails_open_after_the_grace(tmp_path, mock_settings_service, monkeypatch):
+    """A unit whose NetworkManager never answers still installs: unknown is
+    taken for full once the grace has run out."""
+    from backend.core.installs import service as service_module
+    monkeypatch.setattr(service_module, "UNKNOWN_GRACE_S", 0.05)
+    service, installs, _, _ = make(tmp_path, mock_settings_service, level=ConnectivityLevel.UNKNOWN)
+
+    await service.initialize()
+    await until(lambda: service.reason(AudioSource.SPOTIFY) is None)
+    await idle(service)
+    assert installs.calls == ["daemon-spotify"]

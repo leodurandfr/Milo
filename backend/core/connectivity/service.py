@@ -144,11 +144,20 @@ class ConnectivityService:
         self._state_machine = state_machine
 
     def add_level_listener(self, listener: Callable[[ConnectivityLevel], None]) -> None:
-        """Call `listener` with each level this service publishes. Not with
-        the one `initialize` reads: that is no change, and a reader at boot
-        asks `level`. A listener is synchronous and returns at once; what it
-        does about the level it spawns."""
+        """Call `listener` with each level this service publishes, and with
+        the one `initialize` reads from NetworkManager when it knows one: a
+        reader waiting for the link (core/installs/) would otherwise never
+        hear of a unit that booted with it already up. A listener is
+        synchronous and returns at once; what it does about the level it
+        spawns."""
         self._level_listeners.append(listener)
+
+    def _tell_listeners(self, level: ConnectivityLevel) -> None:
+        for listener in self._level_listeners:
+            try:
+                listener(level)
+            except Exception as e:
+                logger.error("A connectivity listener failed on %s: %s", level.value, e)
 
     def get_state(self) -> dict:
         return {"connectivity": self._level.value}
@@ -182,6 +191,8 @@ class ConnectivityService:
                 self._level.value,
                 connectivity,
             )
+            if self._level is not ConnectivityLevel.UNKNOWN:
+                self._tell_listeners(self._level)
             self._bg.spawn(self._recheck_fresh(nm_iface), label="initial_recheck")
             self._bg.spawn(self._probe_loop(), label="ipv4_probe_loop")
             return True
@@ -354,11 +365,7 @@ class ConnectivityService:
             nm_value,
         )
         await self._broadcast()
-        for listener in self._level_listeners:
-            try:
-                listener(new_level)
-            except Exception as e:
-                logger.error("A connectivity listener failed on %s: %s", new_level.value, e)
+        self._tell_listeners(new_level)
 
     def _contradicting(self) -> bool:
         """True while we publish something worse than NM reports."""

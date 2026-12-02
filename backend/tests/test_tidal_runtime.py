@@ -34,6 +34,7 @@ async def world(monkeypatch, tmp_path):
     yield w
     await w.leave()
     await w.machine.shutdown_sources()
+    await w.installs.cleanup()
 
 
 def _on_wire(world) -> dict:

@@ -19,10 +19,16 @@ never asked for. A source is not started while its component is replaced: the
 start fails like one that finds it missing, and the source is selected again
 once the update ended with the component in place.
 
-Installs wait for the link: none starts while NetworkManager reports no
-internet, and the unknown level fails open, as everywhere else. One runs at a
-time — a unit at its first start must not spend its CPU, card and link on
-three at once while it plays.
+Installs wait for the link: one starts only once NetworkManager reports full
+connectivity — told at the backend's start too (`add_level_listener`), so a
+unit that booted online is not kept waiting. The unknown level is not taken
+for full here, unlike everywhere else: right after a boot it is what the
+level reads before NetworkManager has probed, and installs tried then failed
+on name resolution (measured on a fresh card, 2026-12-02: go-librespot and
+qobuz-proxy, retried a minute later at the link's first full). It fails open
+only after UNKNOWN_GRACE_S, for a unit whose NetworkManager never answers.
+One runs at a time — a unit at its first start must not spend its CPU, card
+and link on three at once while it plays.
 """
 import asyncio
 import logging
@@ -38,8 +44,9 @@ from backend.shared.background import BackgroundTaskSet
 
 logger = logging.getLogger(__name__)
 
-# The levels an install may start on: full, and the unknown that fails open.
-ONLINE_LEVELS = (ConnectivityLevel.FULL, ConnectivityLevel.UNKNOWN)
+# How long an unknown level holds the queue before it fails open: NetworkManager
+# answers within seconds of the backend's start when it answers at all.
+UNKNOWN_GRACE_S = 90.0
 
 
 def failure_cause(output: str) -> str:
@@ -96,6 +103,8 @@ class InstallService:
         self._state: Dict[str, InstallState] = {}
         self._queue: List[str] = []
         self._draining = False
+        # Set once an unknown level has held the queue for UNKNOWN_GRACE_S.
+        self._unknown_failed_open = False
         self._state_machine = None
         self._bg = BackgroundTaskSet(logger, "installs")
         connectivity_service.add_level_listener(self._on_connectivity)
@@ -109,6 +118,7 @@ class InstallService:
         for component in self._components.values():
             present = await self._present(component)
             self._state[component.key] = InstallState.PRESENT if present else InstallState.ABSENT
+        self._bg.spawn(self._fail_open_after_grace(), label="unknown-grace")
         await self._queue_wanted()
         return True
 
@@ -197,7 +207,19 @@ class InstallService:
         self.want(apps)
 
     def _online(self) -> bool:
-        return self._connectivity.level in ONLINE_LEVELS
+        level = self._connectivity.level
+        if level is ConnectivityLevel.FULL:
+            return True
+        return level is ConnectivityLevel.UNKNOWN and self._unknown_failed_open
+
+    async def _fail_open_after_grace(self) -> None:
+        await asyncio.sleep(UNKNOWN_GRACE_S)
+        if self._connectivity.level is ConnectivityLevel.UNKNOWN:
+            logger.warning(
+                "Connectivity still unknown %.0f s after start: installing anyway", UNKNOWN_GRACE_S
+            )
+        self._unknown_failed_open = True
+        self._drain()
 
     def _on_connectivity(self, level: ConnectivityLevel) -> None:
         """The link moved. Back to full, the queue runs again, and what failed

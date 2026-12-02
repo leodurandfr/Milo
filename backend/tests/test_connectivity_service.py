@@ -140,6 +140,35 @@ async def test_initialize_keeps_the_level_nm_reports():
     assert service.level is ConnectivityLevel.NONE
 
 
+async def test_initialize_tells_level_listeners_the_level_nm_reports():
+    """A unit that booted with its link up never sees a level change: the
+    installs waiting for full connectivity (core/installs/) hear it here."""
+    nm_iface = make_nm_iface(get_connectivity=AsyncMock(return_value=NM_FULL))
+    message_bus_patch, _properties_iface = _patch_dbus(nm_iface)
+    service = make_service()
+    heard = []
+    service.add_level_listener(heard.append)
+
+    with patch.object(service._bg, "spawn", closing_spawn()):
+        with message_bus_patch:
+            assert await service.initialize() is True
+
+    assert heard == [ConnectivityLevel.FULL]
+
+
+async def test_initialize_tells_no_listener_a_level_it_does_not_know():
+    """D-Bus unavailable: the level stays unknown, which is no answer to
+    announce — the installs' own grace decides when unknown fails open."""
+    service = make_service()
+    heard = []
+    service.add_level_listener(heard.append)
+    with patch("backend.core.connectivity.service.MessageBus", side_effect=OSError("no bus")):
+        assert await service.initialize() is False
+
+    assert service.level is ConnectivityLevel.UNKNOWN
+    assert heard == []
+
+
 async def test_initialize_fails_open_when_dbus_unavailable():
     with patch(
         "backend.core.connectivity.service.MessageBus",

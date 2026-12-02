@@ -179,7 +179,10 @@ and `InstallService` installs it from its upstream, at the version and digest
 queue, one install at a time, in the registry's order (the quickest first,
 measured), for every source the Dock enables: queued at the backend's start,
 when the Dock enables a source, and again whenever the link comes back to full
-connectivity — nothing starts while NetworkManager reports no internet. A
+connectivity — nothing starts before NetworkManager reports full connectivity
+(told at the backend's start too). The unknown level right after a boot is not
+taken for full here: installs tried then failed on name resolution on a fresh
+card; it fails open only after `UNKNOWN_GRACE_S` (90 s). A
 selection of the source moves its component to the head of the queue and fails
 as a start that cannot run (`AudioStateMachine._start_source`); once the
 component lands, the source is selected again by itself, if its failed start is
