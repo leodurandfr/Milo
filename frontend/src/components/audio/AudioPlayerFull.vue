@@ -121,6 +121,7 @@
 import { computed, inject, useSlots, watch } from 'vue';
 import { useTheme } from '@/composables/useTheme';
 import { useIsMobile } from '@/composables/useIsMobile';
+import { isKiosk } from '@/utils/kiosk';
 import { usePullToDismiss } from '@/composables/usePullToDismiss';
 import { PLAYER_NAVIGATION } from '@/composables/usePlayerExpansion';
 import { useI18n } from '@/services/i18n';
@@ -164,27 +165,30 @@ const {
 // it — the only view of a source with nothing to browse — the cover is inert.
 const navigation = inject(PLAYER_NAVIGATION, null);
 
-// The player is a sheet over that navigation, and a swipe down is the way back
-// to it on any touch screen (touch events only, so a mouse is left to the
-// cover). On the phone it follows the finger, its top corners rounding as it
-// goes, and slides out or back; the navigation draws itself under it, behind a
-// veil that clears as the pull goes on (BrowserSourceViews), from what is
-// reported here. On the kiosk nothing follows the finger: the swipe drops the
-// player the moment it is seen going down — down a little, fast, while it fades
-// out — square-cornered and with no veil, since it is the screen, not a card
-// over it. The cover drops it that same way on both screens, the phone's
-// included, square-cornered there too: a tap is a leave, not a pull. The leave
-// every view shares rises, which read against a finger going down; it
-// still plays after the drop, on a player already gone.
+// The player is a sheet over that navigation. On the phone and the kiosk a
+// swipe down is a way back to it too (touch events only; a computer keeps the
+// cover alone). On the phone the player follows the finger, its top corners
+// rounding as it goes, and slides out or back; the navigation draws itself
+// under it, behind a veil that clears as the pull goes on (BrowserSourceViews),
+// from what is reported here. On the kiosk nothing follows the finger: the
+// swipe drops the player the moment it is seen going down — down a little,
+// fast, while it fades out — square-cornered and with no veil, since it is the
+// screen, not a card over it. The kiosk's cover drops it the same way, so its
+// two ways back leave alike; elsewhere the cover takes the leave every view
+// shares, which rises — against a finger going down, hence the kiosk's drop,
+// after which that leave still plays, on a player already gone.
 const { isMobile } = useIsMobile();
+const drops = computed(() => isKiosk() && !isMobile.value);
 const pull = usePullToDismiss({
-  enabled: computed(() => !!navigation),
+  enabled: computed(() => !!navigation && (isMobile.value || drops.value)),
   slide: isMobile,
   onDismiss: () => navigation.back()
 });
 
 function back() {
-  if (navigation) pull.drop();
+  if (!navigation) return;
+  if (drops.value) pull.drop();
+  else navigation.back();
 }
 
 // Fully rounded within the first pixels of the pull: the corners are what say
@@ -195,7 +199,7 @@ const ROUNDED_AT_PX = 32;
 const sheetStyle = computed(() => {
   if (!pull.active.value) return null;
   const timing = pull.timing.value;
-  const radius = isMobile.value && !pull.dropping.value
+  const radius = isMobile.value
     ? `calc(var(--radius-06) * ${Math.min(1, pull.offset.value / ROUNDED_AT_PX)})`
     : null;
   return {

@@ -6,7 +6,7 @@
 // confirmed downward (LOCK_PX), and the view drops at once — down by DROP_PX
 // while it fades out (`dropping`), on a curve that starts fast — then
 // onDismiss. Waiting for a longer move read as a gesture not answered.
-// `drop()` plays that exit from elsewhere (the cover, on both screens).
+// `drop()` plays that exit from elsewhere (the kiosk's cover).
 import { computed, ref } from 'vue';
 import { useTimer } from '@/composables/useTimer';
 
