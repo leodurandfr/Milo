@@ -1779,6 +1779,58 @@ class TestAvailability:
         state_machine.connectivity_service = None
         assert state_machine.get_current_state()["availability"]["radio"] is None
 
+    def test_a_component_being_installed_comes_between_the_link_and_the_source(self, state_machine):
+        """`installing` over the source's own reason — Qobuz without its
+        sidecar has no account to ask for yet — and under the link, which is
+        what the install itself is waiting for."""
+        instance = self._wire(state_machine, ConnectivityLevel.FULL, AudioSource.QOBUZ,
+                              NetworkRequirement.INTERNET, own="no_account")
+        state_machine.install_service = Mock(reason=Mock(return_value="installing"))
+        assert state_machine.get_current_state()["availability"]["qobuz"] == "installing"
+        instance.availability.assert_not_called()
+
+        state_machine.connectivity_service.level = ConnectivityLevel.NONE
+        assert state_machine.get_current_state()["availability"]["qobuz"] == "no_network"
+
+        state_machine.connectivity_service.level = ConnectivityLevel.FULL
+        state_machine.install_service.reason.return_value = None
+        assert state_machine.get_current_state()["availability"]["qobuz"] == "no_account"
+
+
+class TestAMissingComponent:
+    """A source whose component the image does not carry (core/installs/).
+
+    Its daemon cannot start without it: started anyway, systemd restarts an
+    ExecStart that is not there every 5 s, and the card says only "failed".
+    """
+
+    async def test_the_start_asks_for_it_and_fails_without_starting_the_source(self, state_machine):
+        instance = make_source(NETWORK_REQUIREMENT=NetworkRequirement.INTERNET)
+        state_machine.register_source(AudioSource.SPOTIFY, instance)
+        state_machine.install_service = Mock(
+            ensure=AsyncMock(return_value=False), reason=Mock(return_value="installing"),
+        )
+
+        assert await state_machine.transition_to_source(AudioSource.SPOTIFY) is False
+
+        state_machine.install_service.ensure.assert_awaited_once_with(AudioSource.SPOTIFY)
+        instance.start.assert_not_awaited()
+        state = state_machine.get_current_state()
+        # Selected and failed, which the component's landing retries; the
+        # card draws the availability over the failure.
+        assert (state["source"], state["service"]) == ("spotify", "failed")
+        assert state["availability"]["spotify"] == "installing"
+
+    async def test_a_component_that_is_there_lets_the_start_run(self, state_machine):
+        instance = make_source()
+        state_machine.register_source(AudioSource.SPOTIFY, instance)
+        state_machine.install_service = Mock(
+            ensure=AsyncMock(return_value=True), reason=Mock(return_value=None),
+        )
+
+        assert await state_machine.transition_to_source(AudioSource.SPOTIFY) is True
+        instance.start.assert_awaited_once()
+
 
 class TestAFailedStartRaisesNoBanner:
     """A failed start is the state's to say, never a banner as well.

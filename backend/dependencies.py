@@ -274,6 +274,13 @@ def _create_service(name: str) -> Any:
             satellite_update_service=get_service("satellite_update_service"),
             state_machine=get_service("audio_state_machine"),
         ),
+        # What the image leaves to the unit: the components a Dock app needs,
+        # installed one at a time once the link is up (core/installs/).
+        "install_service": lambda: _import("backend.core.installs", "InstallService")(
+            settings_service=get_service("settings_service"),
+            update_service=get_service("update_service"),
+            connectivity_service=get_service("connectivity_service"),
+        ),
         "satellite_update_service": lambda: _import("backend.core.updates", "SatelliteUpdateService")(
             snapcast_service=get_service("snapcast_service"),
             client_registry_service=get_service("client_registry_service"),
@@ -443,6 +450,14 @@ async def initialize_services() -> None:
     # measurement showed it does not move when an uplink dies while IPv6 keeps
     # answering. A link change is the only other signal the appliance gets.
     network_service.set_connectivity_service(connectivity_service)
+
+    # Cycle: state_machine ↔ install_service
+    #   the state machine reads a component's install into the availability and
+    #   asks for it at a start; the install service publishes the state when
+    #   an install moves, and selects its source again once it lands.
+    install_service = get_service("install_service")
+    install_service.set_state_machine(state_machine)
+    state_machine.install_service = install_service
     # Cycle: network_service ↔ satellite_wifi_service
     #   the satellites are handed the server's WiFi credentials, which this
     #   service reads; it is also the one that sees that WiFi come up.
@@ -524,11 +539,12 @@ async def initialize_services() -> None:
 
     # Fail loud on a missing state back-reference. state() reads
     # multiroom_enabled / equalizer_effects_enabled / the connectivity level
-    # through these three and falls back to the benign value when one is unset —
+    # (and a component's install) through these four and falls back to the
+    # benign value when one is unset —
     # indistinguishable on the wire from "multiroom off, effects off, network
     # fine", so a wiring regression would ship as a silent UI lie rather than a
     # crash.
-    for attr in ("routing_service", "camilladsp_service", "connectivity_service"):
+    for attr in ("routing_service", "camilladsp_service", "connectivity_service", "install_service"):
         if getattr(state_machine, attr) is None:
             raise RuntimeError(
                 f"state_machine.{attr} not wired — the state would report its "
@@ -635,6 +651,9 @@ async def initialize_services() -> None:
             ("hostname_conflict_service", first_hostname_check()),
             # Internet connectivity monitoring (D-Bus subscription, fail-open)
             ("connectivity_service", connectivity_service.initialize()),
+            # The components the image leaves to the unit: which are there, and
+            # the queue of the missing ones a Dock app wants (never awaits one)
+            ("install_service", install_service.initialize()),
             # Network status live updates (Ethernet + WiFi, NM D-Bus, fail-open)
             ("network_service", network_service.initialize()),
             ("push_token_registry", push_token_registry.initialize()),

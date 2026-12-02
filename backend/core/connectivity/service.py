@@ -43,7 +43,7 @@ interval.
 import asyncio
 import logging
 import socket
-from typing import Optional
+from typing import Callable, List, Optional
 
 import aiohttp
 from dbus_next.aio import MessageBus
@@ -137,9 +137,18 @@ class ConnectivityService:
         self._lock = asyncio.Lock()
         self._listener_attached: bool = False
         self._bg = BackgroundTaskSet(logger, "connectivity")
+        # Told every level this service publishes, after the state went out.
+        self._level_listeners: List[Callable[[ConnectivityLevel], None]] = []
 
     def set_state_machine(self, state_machine) -> None:
         self._state_machine = state_machine
+
+    def add_level_listener(self, listener: Callable[[ConnectivityLevel], None]) -> None:
+        """Call `listener` with each level this service publishes. Not with
+        the one `initialize` reads: that is no change, and a reader at boot
+        asks `level`. A listener is synchronous and returns at once; what it
+        does about the level it spawns."""
+        self._level_listeners.append(listener)
 
     def get_state(self) -> dict:
         return {"connectivity": self._level.value}
@@ -345,6 +354,11 @@ class ConnectivityService:
             nm_value,
         )
         await self._broadcast()
+        for listener in self._level_listeners:
+            try:
+                listener(new_level)
+            except Exception as e:
+                logger.error("A connectivity listener failed on %s: %s", new_level.value, e)
 
     def _contradicting(self) -> bool:
         """True while we publish something worse than NM reports."""

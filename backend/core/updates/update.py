@@ -1670,6 +1670,44 @@ class UpdateService(VersionService):
             rolled_back = await self._rollback_binary_program(config, run_service)
             return self._failure_after_rollback(f"{e}.", rolled_back)
 
+    async def install_validated(self, program_key: str) -> Dict[str, Any]:
+        """Install the version `dependencies.env` declares of a program this
+        unit does not have: its first install, which the image left to the unit
+        (`core/installs/`).
+
+        The release archive is downloaded and checked against the manifest's
+        digest, then handed to the deploy wrapper, which checks its own copy and
+        unpacks the binary from it — the same two steps as an update, without
+        what an update owes the program it replaces: there is no binary to back
+        up, and no service runs it yet, so none is stopped or started. Never
+        `target: upstream`: an image carries no trial, so neither does what it
+        left out.
+
+        Only a program shipped as one binary in a release archive (an
+        `asset_url` in the catalog) installs this way.
+        """
+        config = self.programs.get(program_key)
+        if config is None or "asset_url" not in config:
+            return {"success": False, "error": f"{program_key} does not install from a release archive"}
+        await self._reload_milo_state()
+        if self.milo_update_holds_installs:
+            return {"success": False, "error": "A Milo update is in progress; it must finish first"}
+
+        download_result = await self._download_binary_program(config, config["validated_version"])
+        if not download_result["success"]:
+            return download_result
+        try:
+            success, output = await self._run_deploy(
+                "install-release-binary", download_result["archive_path"],
+                download_result["member"], config["binary_path"],
+                download_result["sha256"] or NO_DIGEST,
+            )
+        finally:
+            await self._cleanup_temp_files(download_result.get("temp_dir"))
+        if not success:
+            return {"success": False, "error": f"Failed to install binary: {output}"}
+        return await self._verify_binary_program(config, expect_service_active=False)
+
     @_step("update.backup")
     async def _backup_binary_program(self, config: Dict[str, Any]) -> Dict[str, Any]:
         """Backs up the program's binary, plus its config file when it has one.

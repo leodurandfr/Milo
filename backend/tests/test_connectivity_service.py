@@ -338,6 +338,44 @@ async def test_an_unchanged_level_is_not_re_broadcast():
     service._state_machine.publish_state.assert_not_awaited()
 
 
+async def test_a_level_listener_hears_each_published_level_once():
+    """The installs a unit makes for itself (core/installs/) run again when the
+    link comes back: told nothing, a unit flashed and started offline would
+    keep its sources' components missing until the next backend start."""
+    service = make_service()
+    service._level = ConnectivityLevel.NONE
+    heard = []
+    service.add_level_listener(heard.append)
+
+    for _ in range(2):
+        service._on_properties_changed(
+            "org.freedesktop.NetworkManager", {"Connectivity": NM_FULL}, []
+        )
+        await _settle(service)
+    await service._bg.cancel_all()
+
+    assert heard == [ConnectivityLevel.FULL]
+
+
+async def test_a_listener_that_raises_does_not_stop_the_next_one():
+    service = make_service()
+    service._level = ConnectivityLevel.NONE
+    heard = []
+
+    def broken(level):
+        raise RuntimeError("boom")
+
+    service.add_level_listener(broken)
+    service.add_level_listener(heard.append)
+    service._on_properties_changed(
+        "org.freedesktop.NetworkManager", {"Connectivity": NM_FULL}, []
+    )
+    await _settle(service)
+    await service._bg.cancel_all()
+
+    assert heard == [ConnectivityLevel.FULL]
+
+
 async def test_an_unknown_nm_value_arriving_by_signal_fails_open():
     """A value NM gained after this was written must read as UNKNOWN, which
     every consumer treats as FULL — never report a problem we have not

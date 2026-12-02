@@ -141,6 +141,7 @@ class TestSettingsRoutes:
         for name in ("get_setting", "set_setting", "set_settings"):
             setattr(mock_settings, name, AsyncMock(wraps=getattr(mock_settings, name)))
 
+        install_service = Mock()
         router = create_settings_router(
             volume_service=mock_volume_service,
             state_machine=mock_state_machine,
@@ -151,11 +152,13 @@ class TestSettingsRoutes:
             settings_service=mock_settings,
             multiroom_equalizer_service=mock_multiroom_equalizer_service,
             mac_link_calibration=Mock(),
+            install_service=install_service,
         )
 
         app.include_router(router, prefix="/api/settings")
 
         client = TestClient(app)
+        client._install_service = install_service
         # The network peer is the outside world `_from_kiosk` judges: the address
         # uvicorn hands the app once it has resolved nginx's X-Forwarded-For, or
         # the LAN device's own when it reaches :8000 directly.
@@ -312,6 +315,16 @@ class TestSettingsRoutes:
             "enabled_apps": ["spotify", "bluetooth", "settings"]
         })
         assert response.status_code == 200
+
+    def test_enabling_a_source_queues_its_component(self, client):
+        """A component the image does not carry is asked for at the Dock, so
+        the first selection finds it — and only for the source just enabled."""
+        client._seed("dock.enabled_apps", ["bluetooth", "settings"])
+        response = client.put("/api/settings/dock-apps", json={
+            "enabled_apps": ["spotify", "bluetooth", "equalizer", "settings"]
+        })
+        assert response.status_code == 200
+        client._install_service.want.assert_called_once_with(["spotify"])
 
     def test_set_dock_apps_no_audio_source(self, client):
         """Test PUT /dock-apps without audio source - should return 422"""

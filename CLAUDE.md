@@ -89,7 +89,7 @@ Milo-Mac couples to REST paths/methods + request/response keys, and to WS `(cate
 
 State flow: **backend change → `state_machine.broadcast(WsEvent)` → WS → Pinia store → reactive UI.**
 
-- `core/` — infrastructure: `state.py` (`AudioStateMachine`, single source of truth), `audio_source.py` (`BaseAudioSource` ABC), `settings.py`, `systemd.py`, `log_handler.py`; subpackages `models/ volume/ equalizer/ multiroom/ connectivity/ network/ system/ updates/ lyrics/`.
+- `core/` — infrastructure: `state.py` (`AudioStateMachine`, single source of truth), `audio_source.py` (`BaseAudioSource` ABC), `settings.py`, `systemd.py`, `log_handler.py`; subpackages `models/ volume/ equalizer/ multiroom/ connectivity/ network/ system/ updates/ installs/ lyrics/` (`installs/` = what the image leaves to the unit: the components a Dock app needs, installed one at a time once the link is up).
 - `sources/` — one self-contained subpackage per source.
 - `api/` — REST routers + shared Pydantic `models.py` + `route_helpers.py` + `source_dependency.py`.
 - `hardware/` (rotary, IR, BT remote, screen, fan + their `*_routes.py`, over `registry.py` = the supported card/screen table, `service.py` = `hardware.json`, `playback_dispatch.py` = the multi-click→command mapping the rotary and the BT remote share), `ws/`, `shared/` (`MpvController`, `BackgroundTaskSet`, `persistence`, decorators, `artwork` = dimension decoding + `artwork_resolver` = iTunes cover lookup, `fanout` = the "which speaker refused" line, `network` = error classification, journalctl), `config/constants.py`, `dependencies.py`.

@@ -1,0 +1,57 @@
+# backend/core/installs/registry.py
+"""What a unit installs for itself, because the image does not carry it.
+
+The public image distributes no unofficial client of a streaming service: a
+unit downloads each one from its upstream, at the version and digest
+`dependencies.env` declares, as soon as it has internet — for every source the
+Dock enables, which on a fresh unit is all of them.
+
+One entry per component. The order of `COMPONENTS` is the order of the queue
+when nothing asks for one first: the quickest first, so the most sources are
+ready soonest. Measured on a Pi 5 (8 GB, 2026-12-02, a fibre link, Spotify
+playing, every step at nice 19 / idle I/O), download included:
+
+  go-librespot   6.2 MB    < 1 s     (0.6 s download, 0.2 s unpack)
+  qobuz-proxy    23.5 MB   ~25 s     (25 aarch64 wheels, the archive, a venv)
+  Tidal Connect  264 MB    30 s      (20 image layers, the bullseye overlay)
+"""
+from dataclasses import dataclass
+from enum import Enum
+from typing import Tuple
+
+from backend.core.models.audio_state import AudioSource
+from backend.core.updates.catalog import PROGRAMS
+
+
+class Installer(Enum):
+    """How a component is installed. Each names one path that already exists
+    for its kind, so a first install and an in-app update share it."""
+    # One binary in a release archive: downloaded and checked by the backend,
+    # unpacked as root by `milo-deploy-update install-release-binary`
+    # (UpdateService.install_validated).
+    RELEASE_BINARY = "release_binary"
+
+
+@dataclass(frozen=True)
+class Component:
+    """One thing a unit installs for itself.
+
+    `key` names its catalog entry (`core/updates/catalog.py`), where its
+    version, its digest and its download are declared. `source` is the source
+    that cannot start without it, and its Dock app. `marker` is the file whose
+    presence is the component's: the one its daemon cannot start without.
+    """
+    key: str
+    source: AudioSource
+    installer: Installer
+    marker: str
+
+
+COMPONENTS: Tuple[Component, ...] = (
+    Component(
+        key="go-librespot",
+        source=AudioSource.SPOTIFY,
+        installer=Installer.RELEASE_BINARY,
+        marker=PROGRAMS["go-librespot"]["binary_path"],
+    ),
+)

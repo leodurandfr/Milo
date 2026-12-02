@@ -376,6 +376,7 @@ async def lifespan(app: FastAPI):
         # nothing cancels any more.
         # Before satellite_updates: its check reads the satellites.
         ("update_availability", get_service("update_availability_service").cleanup),
+        ("installs", get_service("install_service").cleanup),
         ("satellite_updates", get_service("satellite_update_service").cleanup),
         ("client_registry", client_registry_service.cleanup),
         ("volume", volume_service.cleanup),
@@ -517,6 +518,7 @@ settings_router = create_settings_router(
     get_service("mac_link_calibration_service"),
     update_service=update_service,
     journal_retention_service=get_service("journal_retention_service"),
+    install_service=get_service("install_service"),
 )
 app.include_router(settings_router, prefix="/api/settings", tags=["settings"])
 

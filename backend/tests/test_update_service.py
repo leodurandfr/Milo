@@ -891,6 +891,92 @@ class TestUpdateBinaryProgram:
         assert "manual intervention" not in restored["error"].lower()
 
 
+class TestInstallValidated:
+    """`install_validated` — a program's first install, which the image left to
+    the unit (core/installs/). The same download and the same root helper as
+    an update, and none of what an update owes the binary it replaces.
+    """
+
+    @staticmethod
+    @contextmanager
+    def _flow(service, *, download=None, deploy=(True, "")):
+        returns = {
+            "_download_binary_program": download or {
+                "success": True, "archive_path": "/tmp/dl/asset.tar.gz", "member": "go-librespot",
+                "sha256": "d" * 64, "temp_dir": "/tmp/dl",
+            },
+            "_run_deploy": deploy,
+            "_verify_binary_program": {"success": True},
+            "_cleanup_temp_files": None,
+            "_backup_binary_program": {"success": True},
+            "_stop_service": True,
+            "_start_service": True,
+        }
+        with ExitStack() as stack:
+            yield {
+                name: stack.enter_context(patch.object(service, name, return_value=value))
+                for name, value in returns.items()
+            }
+
+    @pytest.mark.asyncio
+    async def test_it_installs_the_validated_version_and_touches_no_service(self, update_service):
+        """The validated version, checked by the wrapper against the manifest's
+        digest — never a trial — and no backup, stop or start: there is no
+        binary yet, and the unit that will run it starts with its source."""
+        with self._flow(update_service) as mocks:
+            result = await update_service.install_validated("go-librespot")
+
+        assert result == {"success": True}
+        config = PROGRAMS["go-librespot"]
+        assert mocks["_download_binary_program"].await_args.args[1] == config["validated_version"]
+        assert mocks["_run_deploy"].await_args.args == (
+            "install-release-binary", "/tmp/dl/asset.tar.gz", "go-librespot",
+            config["binary_path"], "d" * 64,
+        )
+        mocks["_verify_binary_program"].assert_awaited_once_with(config, expect_service_active=False)
+        mocks["_cleanup_temp_files"].assert_awaited_once_with("/tmp/dl")
+        for untouched in ("_backup_binary_program", "_stop_service", "_start_service"):
+            mocks[untouched].assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_a_download_that_fails_reaches_no_root_helper(self, update_service):
+        failed = {"success": False, "error": "go-librespot_linux_arm64.tar.gz: checksum mismatch"}
+        with self._flow(update_service, download=failed) as mocks:
+            result = await update_service.install_validated("go-librespot")
+
+        assert result == failed
+        mocks["_run_deploy"].assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_a_helper_that_refuses_is_the_failure_and_the_download_is_cleaned(self, update_service):
+        with self._flow(update_service, deploy=(False, "checksum mismatch -- not installed")) as mocks:
+            result = await update_service.install_validated("go-librespot")
+
+        assert result["success"] is False
+        assert "checksum mismatch" in result["error"]
+        mocks["_cleanup_temp_files"].assert_awaited_once_with("/tmp/dl")
+        mocks["_verify_binary_program"].assert_not_awaited()
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("program_key", ["qobuz-proxy", "multiroom", "milo", "nope"])
+    async def test_only_a_release_archive_installs_this_way(self, update_service, program_key):
+        with self._flow(update_service) as mocks:
+            result = await update_service.install_validated(program_key)
+
+        assert result["success"] is False
+        mocks["_download_binary_program"].assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_it_waits_for_a_milo_update(self, update_service):
+        with self._flow(update_service) as mocks, \
+                patch.object(type(update_service), "milo_update_holds_installs",
+                             new_callable=lambda: property(lambda self: True)):
+            result = await update_service.install_validated("go-librespot")
+
+        assert result["success"] is False
+        mocks["_download_binary_program"].assert_not_awaited()
+
+
 class TestUpdateMultiroom:
     """Tests for _update_multiroom() orchestration"""
 

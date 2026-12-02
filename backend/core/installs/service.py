@@ -1,0 +1,221 @@
+# backend/core/installs/service.py
+"""The installs a unit makes for itself, one at a time (`registry.py`).
+
+A component is installed when a source the Dock enables needs it and it is
+not there: at the backend's start, again whenever the link comes back to full
+connectivity, and first of all when its source is selected — that selection
+moves it to the head of the queue and fails, as a start that cannot run, and
+the source is selected again by itself once the component lands, if it is
+still the one selected and its start still failed (the transition decides
+that, under its lock). Nothing else retries a failed install: no loop, no
+timer; the next of those triggers does.
+
+What it says to the screen is the source's availability, through the state
+machine: `installing` while the component waits in the queue or installs,
+`download_failed` once its install failed (until the next attempt), nothing
+otherwise — a component present, or never asked for.
+
+Installs wait for the link: none starts while NetworkManager reports no
+internet, and the unknown level fails open, as everywhere else. One runs at a
+time — a unit at its first start must not spend its CPU, card and link on
+three at once while it plays.
+"""
+import asyncio
+import logging
+from enum import Enum
+from pathlib import Path
+from time import monotonic
+from typing import Any, Dict, Iterable, List, Optional, Tuple
+
+from backend.core.installs.registry import COMPONENTS, Component, Installer
+from backend.core.models.audio_state import AudioSource, ConnectivityLevel
+from backend.shared.background import BackgroundTaskSet
+
+logger = logging.getLogger(__name__)
+
+# The levels an install may start on: full, and the unknown that fails open.
+ONLINE_LEVELS = (ConnectivityLevel.FULL, ConnectivityLevel.UNKNOWN)
+
+
+class InstallState(Enum):
+    """Where one component stands on this unit."""
+    PRESENT = "present"
+    ABSENT = "absent"          # not there, not asked for (no Dock app wants it yet)
+    QUEUED = "queued"          # asked for, waiting for its turn or for the link
+    INSTALLING = "installing"
+    FAILED = "failed"          # its last install ended without it
+
+
+class InstallService:
+    """The components the image leaves to the unit, and their one queue."""
+
+    def __init__(
+        self,
+        settings_service,
+        update_service,
+        connectivity_service,
+        components: Tuple[Component, ...] = COMPONENTS,
+    ):
+        self._settings = settings_service
+        self._updates = update_service
+        self._connectivity = connectivity_service
+        self._components: Dict[str, Component] = {c.key: c for c in components}
+        self._by_source: Dict[AudioSource, Component] = {c.source: c for c in components}
+        # Unread until initialize(): a component nobody looked for yet is one
+        # the screen says nothing about.
+        self._state: Dict[str, InstallState] = {}
+        self._queue: List[str] = []
+        self._draining = False
+        self._state_machine = None
+        self._bg = BackgroundTaskSet(logger, "installs")
+        connectivity_service.add_level_listener(self._on_connectivity)
+
+    def set_state_machine(self, state_machine) -> None:
+        self._state_machine = state_machine
+
+    async def initialize(self) -> bool:
+        """Read which components are there, and queue those a Dock app wants."""
+        for component in self._components.values():
+            present = await self._present(component)
+            self._state[component.key] = InstallState.PRESENT if present else InstallState.ABSENT
+        await self._queue_wanted()
+        return True
+
+    # === What the rest of the backend asks ===
+
+    def reason(self, source: AudioSource) -> Optional[str]:
+        """Why `source` cannot work now because of its component, or None."""
+        component = self._by_source.get(source)
+        if component is None:
+            return None
+        state = self._state.get(component.key)
+        if state in (InstallState.QUEUED, InstallState.INSTALLING):
+            return "installing"
+        if state is InstallState.FAILED:
+            return "download_failed"
+        return None
+
+    async def ensure(self, source: AudioSource) -> bool:
+        """Whether `source`'s component is there. When it is not, it goes to
+        the head of the queue: its source was just selected."""
+        component = self._by_source.get(source)
+        if component is None:
+            return True
+        if await self._present(component):
+            self._state[component.key] = InstallState.PRESENT
+            return True
+        if self._state.get(component.key) is not InstallState.INSTALLING:
+            logger.info("%s selected without %s: installing it first", source.value, component.key)
+            self._enqueue(component, first=True)
+            self._drain()
+        return False
+
+    def want(self, apps: Iterable[str]) -> None:
+        """Queue the components of the Dock apps just enabled."""
+        apps = set(apps)
+        for component in self._components.values():
+            if component.source.value in apps:
+                self._enqueue(component)
+        self._drain()
+
+    async def cleanup(self) -> None:
+        """Backend teardown. A root helper already running is root's and runs
+        on until the backend's cgroup goes; an install cut leaves nothing in
+        place (the helpers rename into place last), so the next start queues
+        it again."""
+        await self._bg.cancel_all()
+
+    # === The queue ===
+
+    def _enqueue(self, component: Component, *, first: bool = False) -> None:
+        state = self._state.get(component.key)
+        if state in (InstallState.PRESENT, InstallState.INSTALLING):
+            return
+        # Not read yet (a Dock enable before initialize): it may well be there,
+        # and initialize() queues it from the Dock if it is not. A selection
+        # (`first`) has just read the disk itself.
+        if state is None and not first:
+            return
+        if component.key in self._queue:
+            if not first:
+                return
+            self._queue.remove(component.key)
+        if first:
+            self._queue.insert(0, component.key)
+        else:
+            self._queue.append(component.key)
+        if state is not InstallState.QUEUED:
+            self._state[component.key] = InstallState.QUEUED
+            self._publish()
+
+    async def _queue_wanted(self) -> None:
+        """Queue every component not there whose Dock app is enabled, in the
+        registry's order."""
+        apps = await self._settings.get_setting("dock.enabled_apps")
+        self.want(apps)
+
+    def _online(self) -> bool:
+        return self._connectivity.level in ONLINE_LEVELS
+
+    def _on_connectivity(self, level: ConnectivityLevel) -> None:
+        """The link moved. Back to full, the queue runs again, and what failed
+        while it was down is asked for once more."""
+        if level is ConnectivityLevel.FULL:
+            self._bg.spawn(self._queue_wanted(), label="link-back")
+
+    def _drain(self) -> None:
+        if self._draining or not self._queue or not self._online():
+            return
+        self._draining = True
+        self._bg.spawn(self._run_queue(), label="queue")
+
+    async def _run_queue(self) -> None:
+        try:
+            while self._queue and self._online():
+                await self._install(self._components[self._queue.pop(0)])
+        finally:
+            self._draining = False
+
+    async def _install(self, component: Component) -> None:
+        self._state[component.key] = InstallState.INSTALLING
+        self._publish()
+        logger.info("Installing %s (the image does not carry it)", component.key)
+        began = monotonic()
+        try:
+            result = await self._run_installer(component)
+        except Exception as e:
+            result = {"success": False, "error": str(e)}
+        installed = await self._present(component)
+        self._state[component.key] = InstallState.PRESENT if installed else InstallState.FAILED
+        self._publish()
+        if installed:
+            logger.info("%s installed in %.1f s", component.key, monotonic() - began)
+            self._bg.spawn(self._select_again(component.source), label="select-again")
+        else:
+            # WARNING, never ERROR: the card already says so, and an ERROR
+            # under `backend` would be a second report of it, on the banner.
+            logger.warning(
+                "%s not installed: %s", component.key, result.get("error") or "the helper left nothing"
+            )
+
+    async def _run_installer(self, component: Component) -> Dict[str, Any]:
+        if component.installer is Installer.RELEASE_BINARY:
+            return await self._updates.install_validated(component.key)
+        raise ValueError(f"No installer for {component.installer}")
+
+    async def _select_again(self, source: AudioSource) -> None:
+        """The start that asked for the component failed, and its source stayed
+        selected with `service: failed`: selecting it again is the retry the
+        user would make, made here — skipped by the transition once another
+        source was selected, and a no-op for one whose start did not fail."""
+        if self._state_machine is not None:
+            await self._state_machine.transition_to_source(source, expected_source=source)
+
+    def _publish(self) -> None:
+        """The availability of a source moved: the state goes out again."""
+        if self._state_machine is not None:
+            self._bg.spawn(self._state_machine.publish_state(), label="publish")
+
+    @staticmethod
+    async def _present(component: Component) -> bool:
+        return await asyncio.to_thread(Path(component.marker).is_file)

@@ -149,8 +149,8 @@ A source can be perfectly operational and still unable to do anything, because a
 prerequisite outside it is missing. That is its own axis, `availability`: one
 entry per source, always all ten, selected or not — the reason, or `null` when
 the source can work. `AudioStateMachine.availability_of()` resolves it in one
-order: the link first (`_connectivity_reason()`), then the source's own
-`availability()`. A source whose answer moves calls `_availability_changed()`,
+order: the link first (`_connectivity_reason()`), then a component the unit is
+installing for it (`core/installs/`), then the source's own `availability()`. A source whose answer moves calls `_availability_changed()`,
 which republishes the state. On the card the reason replaces the state's own
 phrase, and `useRichDisplay` drops to the card — a Radio favourites grid whose
 every tap fails is a worse screen than one saying why. Two exceptions: a session
@@ -167,7 +167,24 @@ browser sources give their view up for a missing link only.
 | `reading_disc`, `ejecting` | CD | `DiscState` `READING`, `IDENTIFYING` while its lookup runs, for at most `IDENTIFY_GRACE_S` (3 s) once CD is active (started only once CD is active, so a disc awaiting it under another source reads as ready), `EJECTING` | none — drawn as an operation under way, with a spinner |
 | `unreadable_disc` | CD | `DiscState.UNREADABLE` | Eject |
 | `no_storage`, `catalog_unavailable` | Music Library | no mounted storage carrying a library; Navidrome not answering or not provisioned | none on the card — the library's own view draws both, with the storage wizard at hand |
+| `installing`, `download_failed` | a source whose component the image does not carry (`core/installs/registry.py`) | `InstallService`: the component queued or installing, or its last install ended without it | none while installing; Retry once it failed (re-selecting the source puts it first in the queue) |
 | `installing`, `download_failed` | Tidal | the runtime tree the unit fetches at first use (`sources/tidal/runtime.py`): the root helper running, or its last run ended without a tree | none while installing; Retry once it failed (re-selecting Tidal runs the install again) |
+
+**Components the unit installs for itself.** The public image carries no
+unofficial client of a streaming service. `core/installs/` declares each one
+(`registry.py`: its catalog entry, its source, the file whose presence is its)
+and `InstallService` installs it from its upstream, at the version and digest
+`dependencies.env` declares, through the path an in-app update already takes
+(`UpdateService.install_validated` for a binary in a release archive). One
+queue, one install at a time, in the registry's order (the quickest first,
+measured), for every source the Dock enables: queued at the backend's start,
+when the Dock enables a source, and again whenever the link comes back to full
+connectivity — nothing starts while NetworkManager reports no internet. A
+selection of the source moves its component to the head of the queue and fails
+as a start that cannot run (`AudioStateMachine._start_source`); once the
+component lands, the source is selected again by itself, if its failed start is
+still the state. A failed install is tried again by the next of those triggers,
+never on a timer.
 
 Bluetooth has no reason: nothing measured makes it unavailable from the screen,
 and its failures go through `source/error`.

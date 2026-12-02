@@ -107,6 +107,7 @@ import logging
 import asyncio
 
 if TYPE_CHECKING:
+    from backend.core.installs import InstallService
     from backend.core.mac_link.calibration_service import MacLinkCalibrationService
     from backend.core.equalizer.multiroom_service import MultiroomEqualizerService
     from backend.core.multiroom.routing import AudioRoutingService
@@ -134,6 +135,7 @@ def create_settings_router(
     mac_link_calibration: "MacLinkCalibrationService",
     update_service: Optional["UpdateService"] = None,
     journal_retention_service: Optional["JournalRetentionService"] = None,
+    install_service: Optional["InstallService"] = None,
 ):
     """Settings router with proper app deactivation"""
     router = APIRouter()
@@ -540,6 +542,11 @@ def create_settings_router(
                         elif app in AUDIO_SOURCE_APPS:
                             operations_log.append(f"App {app} enabled (no service start needed)")
                             logger.info(f"App {app} enabled in dock (services will start on source change)")
+                        # A component the image does not carry is queued now,
+                        # so the first selection finds it (core/installs/).
+                        # Not awaited: the Dock's answer waits for no download.
+                        if app in AUDIO_SOURCE_APPS and install_service is not None:
+                            install_service.want([app])
 
                         # === MULTIROOM ===
                         elif app == 'multiroom':

@@ -157,10 +157,14 @@ class AudioStateMachine:
         #                          holds — EQ is just one of its effects)
         #   connectivity_service → availability, crossed with each source's
         #                          NETWORK_REQUIREMENT
+        #   install_service      → availability of a source whose component
+        #                          the unit is installing; a start that
+        #                          finds it missing asks for it and fails
         self.ws_manager = None
         self.routing_service = None
         self.camilladsp_service = None
         self.connectivity_service = None
+        self.install_service = None
         self.push_service = None
 
     def register_source(self, source: AudioSource, instance: BaseAudioSource) -> None:
@@ -207,11 +211,15 @@ class AudioStateMachine:
         return None
 
     def availability_of(self, source: AudioSource) -> Optional[str]:
-        """Why `source` cannot work now, or None: the link first, then the
-        source's own reason."""
+        """Why `source` cannot work now, or None: the link first, then a
+        component the unit is installing for it, then the source's own reason."""
         reason = self._connectivity_reason(source)
         if reason is not None:
             return reason
+        if self.install_service is not None:
+            reason = self.install_service.reason(source)
+            if reason is not None:
+                return reason
         instance = self.sources.get(source)
         if instance is None:
             return None
@@ -888,6 +896,14 @@ class AudioStateMachine:
             return False
 
         if not instance.is_initialized and not await instance.initialize():
+            return False
+
+        # A component the image does not carry (core/installs/): its absence
+        # is this start's failure, and the selection is what puts it first in
+        # the queue. The card reads `installing` over the failure, and the
+        # source is selected again once the component lands.
+        if self.install_service is not None and not await self.install_service.ensure(source):
+            logger.warning("%s cannot start before its component is installed", source.value)
             return False
 
         return await instance.start()

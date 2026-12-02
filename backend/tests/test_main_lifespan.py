@@ -129,6 +129,7 @@ def boot(monkeypatch):
         "apns_client": _torn_down("apns"),
         "journal_retention_service": _torn_down("journal_retention"),
         "update_availability_service": _torn_down("update_availability"),
+        "install_service": _torn_down("installs"),
     }
     music_library = MagicMock()
     music_library.shares = _torn_down("music_library_shares")
@@ -449,7 +450,7 @@ class TestShutdownTable:
             "ir_remote_controller", "fan_controller", "connectivity", "network",
             "crossover_service", "hostname_conflict",
             "music_library_shares", "rotary_controller", "apns", "push_service",
-            "journal_retention", "update_availability",
+            "journal_retention", "update_availability", "installs",
         }
 
     async def test_every_hardware_controller_is_torn_down(self, boot):
