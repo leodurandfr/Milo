@@ -424,6 +424,11 @@ check "the unit's AAC build of BlueALSA is installed" \
 # unit in service holds it and only an image is refused for it.
 image_check "no go-librespot in the image (a unit installs it once online)" \
       "! [ -e '${ROOT%/}/usr/local/bin/go-librespot' ]"
+# qobuz-proxy likewise: the image prepares its directory, launcher and config,
+# and the unit builds the venv (UpdateService.install_validated).
+image_check "no qobuz-proxy venv in the image (a unit installs it once online)" \
+      "! [ -e '${ROOT%/}/var/lib/milo/qobuz/venv' ]"
+check "the qobuz-proxy launcher is installed" "[ -x '${ROOT%/}/usr/local/bin/milo-qobuz' ]"
 # Tidal's SDK and iFi's device certificate are not ours to redistribute either:
 # a unit builds the runtime tree itself once online (backend/core/installs/), so a
 # unit in service may hold it and only an image is refused for it.

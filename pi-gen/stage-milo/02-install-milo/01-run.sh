@@ -79,10 +79,10 @@ configure_go_librespot
 CHROOT
 
 # ── qobuz-proxy (Qobuz Connect) ──────────────────────────────────────────────
-# Reuse provisioning/qobuz-proxy.sh::install_qobuz_proxy rather than restating the
-# venv + config.yaml build here — single source of truth.
-# Installs the pinned tag's checked archive into /var/lib/milo/qobuz/venv, over the
-# dependencies qobuz-proxy.lock names by sha256 (--require-hashes), and writes the
+# Not in the image: qobuz-proxy is an unofficial client of a streaming service,
+# which a unit installs itself into /var/lib/milo/qobuz/venv once its link is up
+# (backend/core/installs/). provisioning/qobuz-proxy.sh::prepare_qobuz_proxy
+# makes what is Milō's: the private directory, the launcher, the
 # single-speaker config. The one-time Qobuz login is done by the
 # operator later (settings screen / :8689) and cached in credentials.json — it
 # is user-specific and intentionally NOT baked into the image.
@@ -91,7 +91,7 @@ on_chroot << 'CHROOT'
 cd /home/milo/milo
 source provisioning/common.sh
 source provisioning/qobuz-proxy.sh
-install_qobuz_proxy
+prepare_qobuz_proxy
 CHROOT
 
 # ── Tidal Connect ────────────────────────────────────────────────────────────

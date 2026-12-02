@@ -17,7 +17,7 @@ licenses opens it; every image carries it at the root of the Milō checkout.
 ## 1. Programs pinned by the dependency manifest
 
 The image builds or installs each one at the version [dependencies.env](dependencies.env)
-declares for this release, except go-librespot, which the unit downloads itself (section 2). The six that Settings › Updates installs are downloaded by the unit
+declares for this release, except go-librespot and qobuz-proxy, which the unit downloads itself (section 2). The six that Settings › Updates installs are downloaded by the unit
 itself, from the same upstream, when it updates them. Milō does not patch their sources;
 qobuz-proxy alone runs with five adaptations Milō applies at launch, binding to upstream's names,
 from `rootfs/usr/local/bin/milo-qobuz` in this repository.
@@ -30,7 +30,7 @@ from `rootfs/usr/local/bin/milo-qobuz` in this repository.
 | NQPTP (AirPlay 2 timing) | 1.2.9 | `NQPTP_VERSION` | GPL-2.0-only | https://github.com/mikebrady/nqptp/tree/1.2.9 | built from the tag's source archive |
 | Snapcast (snapserver, snapclient) | 0.35.0 | `SNAPCAST_VERSION` | GPL-3.0-or-later | https://github.com/snapcast/snapcast/tree/v0.35.0 | upstream's arm64 Debian packages |
 | CamillaDSP | 4.1.3 | `CAMILLADSP_VERSION` | GPL-3.0-only OR MPL-2.0 | https://github.com/HEnquist/camilladsp/tree/v4.1.3 | upstream's aarch64 binary |
-| qobuz-proxy (Qobuz Connect) | 1.7.8 | `QOBUZ_PROXY_VERSION` | MIT | https://github.com/leolobato/qobuz-proxy/tree/v1.7.8 | Python package, installed from the tag's source archive (`--no-deps`) over the dependencies [qobuz-proxy.lock](qobuz-proxy.lock) pins by hash, run through `milo-qobuz` |
+| qobuz-proxy (Qobuz Connect) | 1.7.8 | `QOBUZ_PROXY_VERSION` | MIT | https://github.com/leolobato/qobuz-proxy/tree/v1.7.8 | not in the image: a Python package the unit installs from the tag's source archive (`--no-deps`) over the dependencies [qobuz-proxy.lock](qobuz-proxy.lock) pins by hash (section 2), run through `milo-qobuz` |
 | Navidrome (Music Library) | 0.65.0 | `NAVIDROME_VERSION` | GPL-3.0 (to confirm: `-only` or `-or-later`) | https://github.com/navidrome/navidrome/tree/v0.65.0 | upstream's arm64 binary |
 | BlueALSA (bluez-alsa) | 4.3.1 | `BLUEZ_ALSA_VERSION` | MIT; linked against BlueZ's `libbluetooth` (GPL-2.0-or-later) | https://github.com/arkq/bluez-alsa/tree/v4.3.1 (commit `f11569451b98a765adf9abc081632bb013f89f57`) | built from the tag |
 | Roc Toolkit (Mac streaming) | 0.4.0 | `ROC_TOOLKIT_VERSION` | MPL-2.0; linked statically with OpenFEC 1.4.2.9, which is CECILL-C (every OpenFEC source file that carries a CeCILL header names CeCILL-C), with parts under their authors' permissive terms and one file under CC-BY-SA-3.0 | https://github.com/roc-streaming/roc-toolkit/tree/v0.4.0 (commit `62401be9877ee087de49a40c35ae64c75a820387`); OpenFEC: https://github.com/roc-streaming/openfec/tree/v1.4.2.9 | built from the tag; roc's own build (`--build-3rdparty=openfec`) downloads OpenFEC at the version roc's `3rdparty/SConscript` pins and builds it with roc |
@@ -41,6 +41,11 @@ from `rootfs/usr/local/bin/milo-qobuz` in this repository.
   it: a unit downloads upstream's arm64 release, at the version section 1 names and checked
   against the sha256 `dependencies.env` declares, as soon as it has internet and Spotify is in
   the Dock. Its source is upstream's tag, linked in section 1.
+- **qobuz-proxy (Qobuz Connect).** An unofficial Qobuz Connect device, so no image carries it
+  either: once online with Qobuz in the Dock, a unit downloads the tag's source archive named in
+  section 1, checks it against `dependencies.env`, and installs it into a venv under
+  `/var/lib/milo/qobuz/` over the packages [qobuz-proxy.lock](qobuz-proxy.lock) pins by hash
+  (section 4). The image carries only Milō's launcher for it and its configuration.
 - **Tidal Connect.** Tidal's proprietary daemon, with iFi's device certificate, published as the
   container image `edgecrush3r/tidal-connect` and pinned by digest in
   `provisioning/tidal_connect_runtime.py`. It is not free software and not Milō's to

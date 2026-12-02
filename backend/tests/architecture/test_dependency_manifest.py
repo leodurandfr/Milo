@@ -363,9 +363,9 @@ def test_every_image_download_of_a_digested_asset_is_checked(manifest, scripts):
                     f"{len(checks)} sha256sum -c against {sorted(digests)}"
                 )
     # The extractor must see the downloads it judges: Navidrome, CamillaDSP, the
-    # two snapcast .debs, NQPTP, shairport-sync and qobuz-proxy (go-librespot is
-    # not in the image: a unit installs it itself, core/installs/).
-    assert counted >= 7, f"only {counted} downloads of a digested asset recognized"
+    # two snapcast .debs, NQPTP and shairport-sync (go-librespot and qobuz-proxy
+    # are not in the image: a unit installs them itself, core/installs/).
+    assert counted >= 6, f"only {counted} downloads of a digested asset recognized"
     assert not unchecked, "\n".join(unchecked)
 
 

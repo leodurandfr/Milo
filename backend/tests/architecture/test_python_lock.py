@@ -354,7 +354,10 @@ def test_every_scripted_install_reads_a_lock_with_hashes():
     ]
     ci = REPO_ROOT / ".github" / "workflows" / "lint.yml"
     installs = _scripted_installs([*unit, ci])
-    assert len(installs) >= 6, f"only {installs} pip installs read"
+    # The backend's and the satellite's venvs in the stage, and CI's three.
+    # qobuz-proxy's venv is not built by a script any more: the unit builds it
+    # (UpdateService._qobuz_pip_installs, held by test_update_service).
+    assert len(installs) >= 5, f"only {installs} pip installs read"
 
     def accepted(path, line):
         targets = [t.strip("\"'") for t in PIP_FILE_RE.findall(line)]
@@ -371,7 +374,12 @@ def test_every_scripted_install_reads_a_lock_with_hashes():
     wrong = [f"{path.relative_to(REPO_ROOT)}: {line}" for path, line in installs if not accepted(path, line)]
     assert not wrong, "these installs let pip resolve what they install, unhashed:\n" + "\n".join(wrong)
     read = {Path(t.strip("\"'")).name for _, line in installs for t in PIP_FILE_RE.findall(line)}
-    assert {lock.name for lock in LOCKS.values()} <= read, (
+    # qobuz-proxy's lock is installed by the unit itself, from Python
+    # (UpdateService._qobuz_pip_installs, its first install and its update
+    # alike), held to --require-hashes by test_update_service's
+    # test_the_validated_version_resolves_nothing_unhashed.
+    scripted = {lock.name for app, lock in LOCKS.items() if app != "qobuz-proxy"}
+    assert scripted <= read, (
         f"the scripts install {sorted(read)}, not every lock a unit runs: "
-        f"{sorted(lock.name for lock in LOCKS.values())}"
+        f"{sorted(scripted)}"
     )

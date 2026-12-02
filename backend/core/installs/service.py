@@ -134,19 +134,22 @@ class InstallService:
         component = self._by_source.get(source)
         if component is None:
             return True
-        # Its file is there all through an update, which swaps it at the end:
-        # the daemon is not started under it, and the update's end selects the
-        # source again.
-        if self._state.get(component.key) is InstallState.UPDATING:
+        # Its file is there all through an update, which swaps it at the end,
+        # and may be before an install's last check (a venv's script, before
+        # `--check`): the daemon is not started under either, and their end
+        # selects the source again.
+        state = self._state.get(component.key)
+        if state is InstallState.UPDATING:
             logger.info("%s selected while %s is being updated: it starts after", source.value, component.key)
+            return False
+        if state is InstallState.INSTALLING:
             return False
         if await self._present(component):
             self._state[component.key] = InstallState.PRESENT
             return True
-        if self._state.get(component.key) is not InstallState.INSTALLING:
-            logger.info("%s selected without %s: installing it first", source.value, component.key)
-            self._enqueue(component, first=True)
-            self._drain()
+        logger.info("%s selected without %s: installing it first", source.value, component.key)
+        self._enqueue(component, first=True)
+        self._drain()
         return False
 
     def want(self, apps: Iterable[str]) -> None:
@@ -260,7 +263,7 @@ class InstallService:
             )
 
     async def _run_installer(self, component: Component) -> Dict[str, Any]:
-        if component.installer is Installer.RELEASE_BINARY:
+        if component.installer in (Installer.RELEASE_BINARY, Installer.PYTHON_VENV):
             return await self._updates.install_validated(component.key)
         if component.installer is Installer.ROOT_BUILDER:
             return await self._run_root_builder(component)

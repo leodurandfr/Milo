@@ -560,8 +560,9 @@ is driven entirely by an external app:
   empty (there is no local control channel, so no transport and no seek), and the
   session's duration and position give a **read-only** bar above the source bar.
 - **Install is from the tag's source archive, not PyPI.** qobuz-proxy has no PyPI
-  release, so
-  [provisioning/qobuz-proxy.sh](https://github.com/leodurandfr/milo-os/blob/main/provisioning/qobuz-proxy.sh) downloads the
+  release, so the unit's first install (`UpdateService._install_qobuz_proxy`, from
+  `core/installs/` once online — the image carries no venv, only the directory, the
+  launcher and the config `provisioning/qobuz-proxy.sh` prepares) downloads the
   pinned tag's archive (`archive/refs/tags/v${QOBUZ_PROXY_VERSION}.tar.gz`), checks
   it against `QOBUZ_PROXY_SHA256`, creates a venv under `/var/lib/milo/qobuz/`,
   installs `qobuz-proxy.lock` into it with `--require-hashes` (its dependencies with the

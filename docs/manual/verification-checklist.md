@@ -239,6 +239,7 @@ These are shared by every source; they break for all of them at once.
 
 | Check | Expected observable | Set |
 |---|---|---|
+| First start (qobuz-proxy installed by the unit) | On a freshly flashed unit, after the wizard's reboot: `/var/lib/milo/qobuz/venv` is absent from the card as flashed (`pi-gen/inspect-image.sh` passes; `config.yaml` and `/usr/local/bin/milo-qobuz` are there), and once online the journal shows `Installing qobuz-proxy (the image does not carry it)` right after go-librespot's, then `qobuz-proxy installed in … s` (measured ~25 s on a Pi 5), the venv owned by milo inside the 0700 directory. Settings › Updates reads the validated version. Select Qobuz while it installs: the card reads "Installing…", then the account screen once it lands. Cut the link mid-install: "Download failed", and no half venv is left (`ls /var/lib/milo/qobuz` shows no `venv`) | targeted |
 | Sign-in | Settings > Qobuz shows the signed-in state and survives a reboot | targeted |
 | Web UI gate | With Qobuz selected, Settings > Qobuz > Connect completes the sign-in on `milo.local:8689`; `curl -s -o /dev/null -w '%{http_code}' -H 'Origin: http://evil.example' -X POST http://localhost:8689/api/speakers -d x` and `curl -s -o /dev/null -w '%{http_code}' -H 'Host: evil.example' http://localhost:8689/api/status` both answer 403 (never probe `/api/auth/logout`: without the gate it signs the account out) | targeted |
 | Discovery | Milō appears in the Qobuz app's device list | targeted |

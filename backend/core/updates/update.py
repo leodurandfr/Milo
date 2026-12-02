@@ -1705,15 +1705,18 @@ class UpdateService(VersionService):
         `target: upstream`: an image carries no trial, so neither does what it
         left out.
 
-        Only a program shipped as one binary in a release archive (an
-        `asset_url` in the catalog) installs this way.
+        A program shipped as one binary in a release archive (an `asset_url`
+        in the catalog) installs this way, and so does qobuz-proxy, into the
+        venv its update upgrades (`_install_qobuz_proxy`).
         """
         config = self.programs.get(program_key)
-        if config is None or "asset_url" not in config:
-            return {"success": False, "error": f"{program_key} does not install from a release archive"}
+        if config is None or ("asset_url" not in config and program_key != "qobuz-proxy"):
+            return {"success": False, "error": f"{program_key} has no first install"}
         await self._reload_milo_state()
         if self.milo_update_holds_installs:
             return {"success": False, "error": "A Milo update is in progress; it must finish first"}
+        if program_key == "qobuz-proxy":
+            return await self._install_qobuz_proxy(config)
 
         download_result = await self._download_binary_program(config, config["validated_version"])
         if not download_result["success"]:
@@ -2747,6 +2750,61 @@ class UpdateService(VersionService):
             rolled_back = await self._rollback_qobuz_venv(config, service_was_active)
             return self._failure_after_rollback(f"{e}.", rolled_back)
 
+        finally:
+            await self._cleanup_temp_files(temp_dir)
+
+    async def _install_qobuz_proxy(self, config: Dict[str, Any]) -> Dict[str, Any]:
+        """qobuz-proxy's first install: its venv made, the validated version
+        put in it as its update would (`_qobuz_pip_installs`: the release's
+        lock with hashes, then the checked archive with no dependencies), then
+        the launcher's `--check` and the import, as before an update restarts
+        the sidecar.
+
+        Unprivileged: the venv is under the milo-owned /var/lib/milo/qobuz the
+        image prepares. Built where it runs, since a venv's scripts name their
+        interpreter by its absolute path, so a cut or failed install leaves a
+        half venv behind — removed here, so the unit finds a whole one or none
+        and the next attempt starts clean. Its last file is the package's
+        console script, which core/installs/ reads as the venv being there.
+        """
+        version = config["validated_version"]
+        tag = f"v{version}"
+        venv = Path(config["venv_path"])
+        temp_dir = tempfile.mkdtemp(dir="/tmp")
+
+        async def remove_venv() -> None:
+            ok, out = await self._run_local("rm", "-rf", str(venv), timeout=120)
+            if not ok:
+                self.update_logger.error(f"qobuz-proxy: the half venv could not be removed: {out}")
+
+        try:
+            archive = Path(temp_dir) / f"qobuz-proxy-{tag}.tar.gz"
+            await self._download_release_asset(
+                source_archive_url(config["repo"], tag), archive, digest_for(config, version),
+            )
+            if venv.exists():
+                await remove_venv()
+            ok, out = await self._run_local("python3", "-m", "venv", str(venv), timeout=300)
+            if not ok:
+                await remove_venv()
+                return {"success": False, "error": f"venv creation failed: {out}"}
+            for argv in self._qobuz_pip_installs(config, archive, version):
+                ok, out = await self._run_local(*argv, timeout=600)
+                if not ok:
+                    await remove_venv()
+                    return {"success": False, "error": f"pip install failed: {out}"}
+            ok, out = await self._run_local(f"{venv}/bin/python", QOBUZ_ADAPTER, "--check", timeout=60)
+            if not ok:
+                await remove_venv()
+                return {"success": False, "error": f"This release no longer offers what Milo adapts: {out}"}
+            verify = await self._verify_qobuz_update(config, version)
+            if not verify["success"]:
+                await remove_venv()
+                return verify
+            return {"success": True}
+        except Exception as e:
+            await remove_venv()
+            return {"success": False, "error": str(e)}
         finally:
             await self._cleanup_temp_files(temp_dir)
 

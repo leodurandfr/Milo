@@ -132,6 +132,8 @@ async def test_the_registry_names_files_the_catalog_installs():
         if component.installer is Installer.RELEASE_BINARY:
             assert component.marker == PROGRAMS[component.key]["binary_path"]
             assert "asset_url" in PROGRAMS[component.key]
+        if component.installer is Installer.PYTHON_VENV:
+            assert component.marker.startswith(PROGRAMS[component.key]["venv_path"] + "/")
 
 
 async def test_a_missing_component_the_dock_wants_is_installed_at_start(tmp_path, mock_settings_service):
@@ -363,3 +365,20 @@ async def test_an_update_of_a_program_no_component_names_changes_nothing(tmp_pat
     installs.updates.tell("camilladsp", False)
     await idle(service)
     machine.publish_state.assert_not_awaited()
+
+
+async def test_a_marker_that_appears_before_the_install_ends_starts_nothing(tmp_path, mock_settings_service):
+    """A venv's script is written before its launcher's `--check` runs: a
+    selection in between must not start a sidecar the check may still refuse
+    (and the install then remove)."""
+    service, installs, _, _ = make(tmp_path, mock_settings_service)
+    held = installs.hold("daemon-spotify")
+
+    await service.initialize()
+    await until(lambda: installs.calls)
+    Path(installs.markers["daemon-spotify"]).write_text("script")
+
+    assert await service.ensure(AudioSource.SPOTIFY) is False
+    held.set()
+    await until(lambda: service.reason(AudioSource.SPOTIFY) is None)
+    await idle(service)

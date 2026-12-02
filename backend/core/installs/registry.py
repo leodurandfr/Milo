@@ -30,6 +30,9 @@ class Installer(Enum):
     # unpacked as root by `milo-deploy-update install-release-binary`
     # (UpdateService.install_validated).
     RELEASE_BINARY = "release_binary"
+    # A venv under /var/lib/milo built by the backend itself, unprivileged, as
+    # its update upgrades it (UpdateService.install_validated too).
+    PYTHON_VENV = "python_venv"
     # A tree built and verified as root by one `milo-deploy-update` subcommand,
     # renamed into place only once whole: the component's `subcommand`.
     ROOT_BUILDER = "root_builder"
@@ -71,6 +74,14 @@ COMPONENTS: Tuple[Component, ...] = (
         source=AudioSource.SPOTIFY,
         installer=Installer.RELEASE_BINARY,
         marker=PROGRAMS["go-librespot"]["binary_path"],
+    ),
+    Component(
+        key="qobuz-proxy",
+        source=AudioSource.QOBUZ,
+        installer=Installer.PYTHON_VENV,
+        # The package's console script: pip writes it with the package, the
+        # venv's last install; a venv whose install did not finish is removed.
+        marker=f"{PROGRAMS['qobuz-proxy']['venv_path']}/bin/qobuz-proxy",
     ),
     Component(
         key="tidal-connect",

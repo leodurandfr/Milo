@@ -1011,8 +1011,8 @@ class TestInstallValidated:
         mocks["_verify_binary_program"].assert_not_awaited()
 
     @pytest.mark.asyncio
-    @pytest.mark.parametrize("program_key", ["qobuz-proxy", "multiroom", "milo", "nope"])
-    async def test_only_a_release_archive_installs_this_way(self, update_service, program_key):
+    @pytest.mark.parametrize("program_key", ["multiroom", "shairport-sync", "milo", "nope"])
+    async def test_only_a_release_archive_or_the_sidecar_installs_this_way(self, update_service, program_key):
         with self._flow(update_service) as mocks:
             result = await update_service.install_validated(program_key)
 
@@ -1028,6 +1028,101 @@ class TestInstallValidated:
 
         assert result["success"] is False
         mocks["_download_binary_program"].assert_not_awaited()
+
+
+class TestInstallQobuzProxy:
+    """qobuz-proxy's first install (`install_validated` → `_install_qobuz_proxy`):
+    the image carries no venv, so the unit builds one and installs the
+    validated version into it the way its update does — the checked archive
+    of the tag, over the release's lock — then asks the launcher's `--check`.
+    A failure at any step leaves no venv: core/installs/ reads the package's
+    script as the venv being there, and a half one would be started.
+    """
+
+    QOBUZ = PROGRAMS["qobuz-proxy"]
+
+    @pytest.fixture(autouse=True)
+    def a_unit_with_no_venv(self, update_service, tmp_path):
+        """The image's state: the directory and no venv. The live path holds
+        one on the unit this suite runs on, which the install would remove first."""
+        self.venv = str(tmp_path / "qobuz" / "venv")
+        update_service.programs["qobuz-proxy"]["venv_path"] = self.venv
+
+    @staticmethod
+    @contextmanager
+    def _flow(service, *, local_failures=None, verify=None):
+        with ExitStack() as stack:
+            mocks = {
+                "_download_release_asset": stack.enter_context(
+                    patch.object(service, "_download_release_asset", AsyncMock(return_value=None))),
+                "_verify_qobuz_update": stack.enter_context(
+                    patch.object(service, "_verify_qobuz_update",
+                                 AsyncMock(return_value=verify or {"success": True}))),
+            }
+            local = LocalCommands(local_failures)
+            stack.enter_context(patch.object(service, "_run_local", local))
+            mocks["_local"] = local
+            yield mocks
+
+    def _venv_made_then(self, local):
+        assert local.calls[0] == ("python3", "-m", "venv", self.venv)
+        return [Path(c[0]).name for c in local.calls[1:]]
+
+    @pytest.mark.asyncio
+    async def test_it_builds_the_venv_and_installs_the_validated_tag_as_its_update_would(self, update_service):
+        version = self.QOBUZ["validated_version"]
+        with self._flow(update_service) as flow:
+            assert await update_service.install_validated("qobuz-proxy") == {"success": True}
+
+        url, archive, sha256 = flow["_download_release_asset"].await_args.args
+        assert url.endswith(f"/archive/refs/tags/v{version}.tar.gz")
+        assert sha256 == self.QOBUZ["validated_sha256"]["main"]
+        # The venv, the lock with hashes, the archive with no dependencies, the check.
+        assert self._venv_made_then(flow["_local"]) == ["pip", "pip", "python"]
+        lock_run, archive_run, check = flow["_local"].calls[1:]
+        assert "--require-hashes" in lock_run and lock_run[-1].endswith("qobuz-proxy.lock")
+        assert "--no-deps" in archive_run and archive_run[-1].endswith(f"@ {Path(archive).as_uri()}")
+        assert check == (f"{self.venv}/bin/python", "/usr/local/bin/milo-qobuz", "--check")
+        flow["_verify_qobuz_update"].assert_awaited_once_with(
+            update_service.programs["qobuz-proxy"], version)
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("failing", ["--require-hashes", "--no-deps", "--check"])
+    async def test_a_step_that_fails_leaves_no_venv(self, update_service, failing):
+        with self._flow(update_service, local_failures={failing: (False, "boom")}) as flow:
+            result = await update_service.install_validated("qobuz-proxy")
+
+        assert result["success"] is False
+        assert flow["_local"].calls[-1] == ("rm", "-rf", self.venv)
+        flow["_verify_qobuz_update"].assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_a_release_that_does_not_import_leaves_no_venv(self, update_service):
+        with self._flow(update_service, verify={"success": False, "error": "Version mismatch"}) as flow:
+            result = await update_service.install_validated("qobuz-proxy")
+
+        assert result == {"success": False, "error": "Version mismatch"}
+        assert flow["_local"].calls[-1] == ("rm", "-rf", self.venv)
+
+    @pytest.mark.asyncio
+    async def test_a_half_venv_left_by_a_cut_install_is_removed_first(self, update_service):
+        """A backend restart mid-install kills pip and leaves a venv with no
+        package: the next attempt starts clean rather than over it."""
+        Path(self.venv, "bin").mkdir(parents=True)
+        with self._flow(update_service) as flow:
+            assert await update_service.install_validated("qobuz-proxy") == {"success": True}
+        assert flow["_local"].calls[:2] == [
+            ("rm", "-rf", self.venv), ("python3", "-m", "venv", self.venv),
+        ]
+
+    @pytest.mark.asyncio
+    async def test_a_download_refused_builds_nothing(self, update_service):
+        with self._flow(update_service) as flow:
+            flow["_download_release_asset"].side_effect = Exception("checksum mismatch")
+            result = await update_service.install_validated("qobuz-proxy")
+
+        assert result["success"] is False and "checksum mismatch" in result["error"]
+        assert ("python3", "-m", "venv", self.venv) not in flow["_local"].calls
 
 
 class TestUpdateMultiroom:
@@ -3668,7 +3763,8 @@ class TestUpdateQobuzProxyFlow:
     async def test_the_validated_version_resolves_nothing_unhashed(self, update_service):
         """At the manifest's version, qobuz-proxy's dependencies come from the
         release's qobuz-proxy.lock with --require-hashes and the checked archive
-        goes in with --no-deps — as provisioning/qobuz-proxy.sh installs them.
+        goes in with --no-deps — as the unit's first install does too
+        (`_install_qobuz_proxy`, through the same `_qobuz_pip_installs`).
         Fails when the update lets pip resolve the sidecar's dependencies from
         PyPI, unchecked, or reads a lock the release does not ship.
         """

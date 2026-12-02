@@ -465,12 +465,11 @@ IMAGE_ONLY_FUNCTIONS = {
         "a seed under /var/lib/milo: SpotifySource rewrites the keys Milō manages before every "
         "daemon start, and the rest are the daemon's defaults",
     ),
-    "install_qobuz_proxy": (
-        r'^python3 -m venv "\$MILO_DATA_DIR/qobuz/venv";?$|^"\$MILO_DATA_DIR/qobuz/venv/bin/pip" install '
-        r'|^chown -R "\$MILO_USER:audio" "\$MILO_DATA_DIR/qobuz";?$|^chmod 0700 "\$MILO_DATA_DIR/qobuz";?$',
-        "a dependencies.env program the Update Manager installs every later version of, into the "
-        "venv made here; the directory is made once, milo:audio and 0700 (it holds the account's "
-        "token), and no update makes it again",
+    "prepare_qobuz_proxy": (
+        r'^chown -R "\$MILO_USER:audio" "\$MILO_DATA_DIR/qobuz";?$|^chmod 0700 "\$MILO_DATA_DIR/qobuz";?$',
+        "the directory the unit builds qobuz-proxy's venv in (core/installs/, the image carries "
+        "none), made once, milo:audio and 0700 (it holds the account's token); no update makes "
+        "it again",
     ),
     "configure_qobuz_proxy": (
         r'^tee "\$MILO_DATA_DIR/qobuz/config\.yaml" ',
@@ -680,7 +679,7 @@ def _chroot(*lines: str) -> str:
     _chroot("raspi-config nonint do_foo 1"),
     _chroot("/usr/local/bin/milo-apply-hardware"),
     # A package added inside a function whose other lines are justified
-    _chroot("cd /home/milo/milo", "source provisioning/common.sh", "install_qobuz_proxy"),
+    _chroot("cd /home/milo/milo", "source provisioning/common.sh", "prepare_qobuz_proxy"),
 ], ids=["package", "chroot-eof", "chroot-double-quoted", "chroot-dash", "shell-heredoc",
         "piped-heredoc", "enable", "mask", "inline-file", "tee", "config-txt", "sed", "foreign-copy",
         "rootfs-elsewhere", "unsynced-system-file", "symlink", "unjustified-function", "install",
@@ -691,7 +690,7 @@ def test_the_guardrail_goes_red_on_a_simulated_drift(drift, bodies):
     fake = dict(
         bodies,
         configure_foo='    echo "x" > /etc/foo.conf\n',
-        install_qobuz_proxy=bodies["install_qobuz_proxy"] + "\n    apt-get install -y libportaudio2;\n",
+        prepare_qobuz_proxy=bodies["prepare_qobuz_proxy"] + "\n    apt-get install -y libportaudio2;\n",
     )
     verdict = _classify({"pi-gen/stage-milo/99-drift/00-run.sh": drift}, fake)
     assert verdict.unaccounted or verdict.misplaced, f"not caught:\n{drift}"

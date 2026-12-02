@@ -167,7 +167,7 @@ browser sources give their view up for a missing link only.
 | `reading_disc`, `ejecting` | CD | `DiscState` `READING`, `IDENTIFYING` while its lookup runs, for at most `IDENTIFY_GRACE_S` (3 s) once CD is active (started only once CD is active, so a disc awaiting it under another source reads as ready), `EJECTING` | none — drawn as an operation under way, with a spinner |
 | `unreadable_disc` | CD | `DiscState.UNREADABLE` | Eject |
 | `no_storage`, `catalog_unavailable` | Music Library | no mounted storage carrying a library; Navidrome not answering or not provisioned | none on the card — the library's own view draws both, with the storage wizard at hand |
-| `installing`, `download_failed` | a source whose component the image does not carry (`core/installs/registry.py`: Spotify's go-librespot, Tidal's runtime tree) | `InstallService`: the component queued or installing, or its last install ended without it | none while installing; Retry once it failed (re-selecting the source puts it first in the queue) |
+| `installing`, `download_failed` | a source whose component the image does not carry (`core/installs/registry.py`: Spotify's go-librespot, Qobuz's qobuz-proxy venv, Tidal's runtime tree) | `InstallService`: the component queued or installing, or its last install ended without it | none while installing; Retry once it failed (re-selecting the source puts it first in the queue) |
 | `updating` | the same sources | `InstallService`, told by `UpdateService.add_program_update_listener` from `_dispatch_update` (Settings › Updates, or a Milō update's reconciliation): the component is being replaced | none — the update's end selects the source again where its start failed meanwhile |
 
 **Components the unit installs for itself.** The public image carries no
@@ -573,6 +573,9 @@ AirPlay 2 does not carry them and the pipeline is fixed at 48 kHz.
 - Qobuz Connect has no official DIY path, so Milō embeds **qobuz-proxy**, a
   reverse-engineered virtual Qobuz Connect device, as a **sidecar** — the exact
   model as go-librespot for Spotify
+- Not in the image, for the same reason as go-librespot: the unit builds its venv
+  itself once online with Qobuz in the Dock (`core/installs/`), and Qobuz reads
+  `installing` until it is there
 - [**Go to qobuz-proxy repository**](https://github.com/leolobato/qobuz-proxy)
 
 **How does it work?**
