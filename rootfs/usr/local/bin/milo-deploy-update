@@ -738,8 +738,9 @@ cmd_write_config() {
     echo "OK: Config written to $dest"
 }
 
-# The Tidal Connect runtime tree, which the image does not carry: TidalSource
-# asks for it the first time Tidal is selected or enabled in the Dock. Built by
+# The Tidal Connect runtime tree, which the image does not carry: the backend's
+# installs (backend/core/installs/) ask for it once the unit is online with Tidal
+# in the Dock, and first of all when Tidal is selected. Built by
 # the checkout's own provisioning/tidal_connect_runtime.py, which checks every
 # byte it unpacks against a digest it names and verifies the result, into a
 # staging directory renamed into place only once that verification passed — so

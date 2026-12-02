@@ -1,12 +1,13 @@
 """Tidal's runtime tree, which the image does not carry and a unit fetches itself.
 
 The daemon is Tidal's proprietary SDK with iFi's device certificate, so the
-image no longer ships `/opt/milo/tidal-connect`: the first selection of Tidal
-(or its tile enabled in the Dock) asks the root helper for it —
-`milo-deploy-update install-tidal-runtime` — and the screen reads the
-source's availability meanwhile. Driven through the Tidal world
-(`tests/tidal_world.py`) with the helper as the backend sees it: an argv, an
-exit status, and the tree renamed into place or not.
+image does not ship `/opt/milo/tidal-connect`: the unit's installs
+(`core/installs/`) ask the root helper for it — `milo-deploy-update
+install-tidal-runtime` — at the backend's start with Tidal in the Dock, and
+first of all when Tidal is selected; the screen reads the source's
+availability meanwhile. Driven through the Tidal world (`tests/tidal_world.py`)
+with the helper as the backend sees it: an argv, an exit status, and the tree
+renamed into place or not.
 
 If these fail, a fresh unit's Tidal tile either never works (no install is
 asked for, or the source starts a daemon whose launcher exits at once on a
@@ -17,13 +18,13 @@ import logging
 import pytest
 
 from backend.config.constants import DEPLOY_UPDATE_CMD
-from backend.sources.tidal.runtime import INSTALL_SUBCOMMAND
+from backend.core.installs.registry import TIDAL_INSTALL_SUBCOMMAND
 from backend.tests.golden.harness import settle
 from backend.tests.tidal_world import TidalWorld
 
 # The verb's two spellings, here and in milo-deploy-update's dispatch, are held
 # equal by tests/architecture/test_daemon_rendezvous.py.
-INSTALL = ("sudo", "-n", DEPLOY_UPDATE_CMD, INSTALL_SUBCOMMAND)
+INSTALL = ("sudo", "-n", DEPLOY_UPDATE_CMD, TIDAL_INSTALL_SUBCOMMAND)
 UNIT = "milo-tidal.service"
 
 
@@ -72,16 +73,18 @@ async def test_a_first_selection_installs_the_runtime_then_starts_tidal(world):
 
 async def test_a_failed_download_is_said_and_selecting_tidal_again_retries_it(world, caplog):
     await world.select()
-    with caplog.at_level(logging.ERROR):
+    with caplog.at_level(logging.WARNING):
         await world.helper.finishes(installed=False)
 
     # The helper's output reaches no journal but this line: it names the
     # builder's cause, not the wrapper the helper always ends on.
     # The builder's cause is a FATAL heading and the libraries it names on the
-    # lines below it; the helper's wrapper names nothing.
-    errors = [r.getMessage() for r in caplog.records if r.levelno >= logging.ERROR]
-    cause = [m for m in errors if "Tidal Connect runtime not installed" in m]
-    assert len(cause) == 1, errors
+    # lines below it; the helper's wrapper names nothing. A WARNING: the card
+    # already says so, and an ERROR would be a second report, on the banner.
+    warnings = [r.getMessage() for r in caplog.records if r.levelno >= logging.WARNING]
+    cause = [m for m in warnings if "tidal-connect not installed" in m]
+    assert len(cause) == 1, warnings
+    assert not [r for r in caplog.records if r.levelno >= logging.ERROR]
     assert "FATAL: libraries below this kernel's page size:" in cause[0]
     assert "libasound.so.2" in cause[0] and "libcrypto.so.1.1" in cause[0]
     assert "could not be built" not in cause[0]
@@ -124,18 +127,19 @@ async def test_a_tree_that_lands_after_tidal_was_left_starts_nothing(world):
     assert _unit_starts(world) == 0
 
 
-async def test_the_dock_fetches_a_missing_runtime_and_leaves_a_present_one(world):
-    """Enabling Tidal in the Dock prepares the tree, so a first selection finds
-    it; once there, a second enable asks nothing of the helper."""
-    world.source.runtime.prepare()
+async def test_the_boot_fetches_a_missing_runtime_and_the_dock_leaves_a_present_one(world):
+    """Tidal in the Dock at the backend's start queues the tree, so a first
+    selection finds it; once there, enabling the tile again asks nothing of
+    the helper."""
+    await world.installs.initialize()
     await settle()
 
-    # Tidal is not selected: this publish is the runtime's alone.
+    # Tidal is not selected: this publish is the install's alone.
     assert world.helper.calls == [INSTALL]
     assert _on_wire(world)["availability"]["tidal"] == "installing"
 
     await world.helper.finishes(installed=True)
-    world.source.runtime.prepare()
+    world.installs.want(["tidal"])
     await settle()
 
     assert world.helper.calls == [INSTALL]

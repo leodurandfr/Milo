@@ -425,7 +425,7 @@ check "the unit's AAC build of BlueALSA is installed" \
 image_check "no go-librespot in the image (a unit installs it once online)" \
       "! [ -e '${ROOT%/}/usr/local/bin/go-librespot' ]"
 # Tidal's SDK and iFi's device certificate are not ours to redistribute either:
-# a unit builds the runtime tree itself the first time Tidal is selected, so a
+# a unit builds the runtime tree itself once online (backend/core/installs/), so a
 # unit in service may hold it and only an image is refused for it.
 image_check "no Tidal Connect runtime in the image (a unit fetches it at first use)" \
       "! compgen -G '${ROOT%/}/opt/milo/tidal-connect*'"

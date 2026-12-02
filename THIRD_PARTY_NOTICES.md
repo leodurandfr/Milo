@@ -45,8 +45,8 @@ from `rootfs/usr/local/bin/milo-qobuz` in this repository.
   container image `edgecrush3r/tidal-connect` and pinned by digest in
   `provisioning/tidal_connect_runtime.py`. It is not free software and not Milō's to
   redistribute, so no image and no release carries it: a unit downloads it, with the Debian 11
-  ("bullseye") packages it runs on (from snapshot.debian.org, each pinned by sha256), the first
-  time Tidal is selected. Its terms are Tidal's, and there is no source to offer.
+  ("bullseye") packages it runs on (from snapshot.debian.org, each pinned by sha256), as soon as
+  it has internet and Tidal is in the Dock. Its terms are Tidal's, and there is no source to offer.
 - **A version past this release's set.** A program installed from Settings › Updates at the
   version upstream published past `dependencies.env` comes from upstream's release, under the
   license of that release.

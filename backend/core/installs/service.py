@@ -31,6 +31,7 @@ from pathlib import Path
 from time import monotonic
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
+from backend.config.constants import DEPLOY_UPDATE_CMD
 from backend.core.installs.registry import COMPONENTS, Component, Installer
 from backend.core.models.audio_state import AudioSource, ConnectivityLevel
 from backend.shared.background import BackgroundTaskSet
@@ -39,6 +40,30 @@ logger = logging.getLogger(__name__)
 
 # The levels an install may start on: full, and the unknown that fails open.
 ONLINE_LEVELS = (ConnectivityLevel.FULL, ConnectivityLevel.UNKNOWN)
+
+
+def failure_cause(output: str) -> str:
+    """What a root builder that failed says went wrong, in one line.
+
+    The helper's own `ERROR: … could not be built` always comes last and names
+    nothing, so it is never the answer alone: the builder's last `FATAL:` line
+    is (a digest mismatch, a misaligned library), with the indented lines under
+    it — verify() names the libraries it refuses there, one per line, and its
+    heading alone names none — else the last two lines, which hold a
+    traceback's exception before the wrapper. The helper's output reaches no
+    journal but this one log line."""
+    lines = [line.rstrip() for line in output.splitlines() if line.strip()]
+    if not lines:
+        return "no output"
+    fatal = [i for i, line in enumerate(lines) if line.startswith("FATAL:")]
+    if fatal:
+        cause = [lines[fatal[-1]]]
+        for line in lines[fatal[-1] + 1:]:
+            if not line[0].isspace():
+                break
+            cause.append(line.strip())
+        return " / ".join(cause)
+    return " / ".join(line.strip() for line in lines[-2:])
 
 
 class InstallState(Enum):
@@ -237,7 +262,26 @@ class InstallService:
     async def _run_installer(self, component: Component) -> Dict[str, Any]:
         if component.installer is Installer.RELEASE_BINARY:
             return await self._updates.install_validated(component.key)
+        if component.installer is Installer.ROOT_BUILDER:
+            return await self._run_root_builder(component)
         raise ValueError(f"No installer for {component.installer}")
+
+    @staticmethod
+    async def _run_root_builder(component: Component) -> Dict[str, Any]:
+        """`sudo -n milo-deploy-update <subcommand>`. It runs in the
+        backend's cgroup, as every sudo child does: a backend restart kills a
+        build in flight, which leaves only the staging directory the next build
+        starts by removing."""
+        proc = await asyncio.create_subprocess_exec(
+            "sudo", "-n", DEPLOY_UPDATE_CMD, component.subcommand,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.STDOUT,
+        )
+        stdout, _ = await proc.communicate()
+        if proc.returncode == 0:
+            return {"success": True}
+        output = stdout.decode(errors="replace").strip()
+        return {"success": False, "error": f"helper exit {proc.returncode}: {failure_cause(output)}"}
 
     async def _select_again(self, source: AudioSource) -> None:
         """The start that asked for the component failed, and its source stayed

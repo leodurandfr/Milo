@@ -97,8 +97,8 @@ CHROOT
 # ── Tidal Connect ────────────────────────────────────────────────────────────
 # Not in the image: the daemon is Tidal's proprietary SDK with iFi's device
 # certificate, which a release is not ours to redistribute. A unit builds its
-# own runtime tree under /opt/milo/tidal-connect the first time Tidal is
-# selected or enabled in the Dock (milo-deploy-update install-tidal-runtime);
+# own runtime tree under /opt/milo/tidal-connect once online with Tidal in the
+# Dock (backend/core/installs/, milo-deploy-update install-tidal-runtime);
 # its launcher and unit come from rootfs/ and system/ like every other one.
 # pi-gen/inspect-image.sh refuses an image that carries the tree.
 

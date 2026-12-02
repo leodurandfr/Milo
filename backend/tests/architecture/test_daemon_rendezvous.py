@@ -27,7 +27,8 @@ import pytest
 
 from backend import dependencies
 from backend.api import qobuz_account
-from backend.sources.tidal import runtime as tidal_runtime_module
+from backend.core.installs.registry import COMPONENTS, TIDAL_INSTALL_SUBCOMMAND
+from backend.core.models.audio_state import AudioSource
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 
@@ -104,7 +105,9 @@ def test_tidal_waits_for_the_tree_the_launcher_runs_out_of(built):
     root, loader = tidal_runtime()
     assert root.startswith("/") and loader.endswith(".so.3"), (root, loader)
 
-    assert built("tidal_source").runtime.loader == Path(root) / loader
+    tidal = [c for c in COMPONENTS if c.source is AudioSource.TIDAL]
+    assert len(tidal) == 1, tidal
+    assert Path(tidal[0].marker) == Path(root) / loader
 
     helper = (REPO_ROOT / "rootfs/usr/local/bin/milo-deploy-update").read_text()
     assert _one(r'\nTIDAL_ROOT="([^"]+)"', helper, "milo-deploy-update") == root
@@ -112,7 +115,7 @@ def test_tidal_waits_for_the_tree_the_launcher_runs_out_of(built):
     # one side, every install answers "Unknown subcommand" and Tidal reads
     # download_failed for good (the sudoers grant is bare, so it cannot tell).
     verb = _one(r"\n\s+([a-z-]+)\)\s+cmd_install_tidal_runtime ", helper, "milo-deploy-update")
-    assert verb == tidal_runtime_module.INSTALL_SUBCOMMAND, verb
+    assert verb == TIDAL_INSTALL_SUBCOMMAND == tidal[0].subcommand, verb
 
     unit = (REPO_ROOT / "system/milo-tidal.service").read_text()
     bind = _one(r"\nBindReadOnlyPaths=([^:\n]+):", unit, "milo-tidal.service")

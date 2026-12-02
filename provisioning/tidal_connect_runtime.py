@@ -49,8 +49,9 @@ installs is what this file pins, whatever a registry or a mirror serves.
 
 The image does not carry the result. The SDK is Tidal's, the device
 certificate iFi's, and neither is Milō's to redistribute in a release, so a
-unit builds its own tree the first time Tidal is selected (or enabled in the
-Dock): `milo-deploy-update install-tidal-runtime` runs this as root into a
+unit builds its own tree once online with Tidal in the Dock, and first of all
+when Tidal is selected (backend/core/installs/): `milo-deploy-update
+install-tidal-runtime` runs this as root into a
 staging directory and renames the verified tree into place. There is no update
 path and no catalog entry — the binary is frozen, and dependencies.env says
 why it has no line there either.

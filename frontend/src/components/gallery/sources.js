@@ -980,7 +980,7 @@ export const SOURCE_PAGES = [
       published(
         'tidal',
         'Installing',
-        'availability installing — the image does not carry the daemon\'s runtime, so the first selection asks the unit to download it and that start fails on purpose. The reason outranks the failure on the card and offers nothing to press; the tree landing while Tidal is still selected restarts the source by itself.',
+        'availability installing — the image does not carry the daemon\'s runtime, so the unit installs it itself once online (core/installs/); selected before that, the start puts it first in the queue and fails on purpose. The reason outranks the failure on the card and offers nothing to press; the tree landing while Tidal is still selected restarts the source by itself.',
         {
           service: 'failed',
           service_error: { reason: 'start_failed', message: 'Failed to start tidal' },
@@ -990,7 +990,7 @@ export const SOURCE_PAGES = [
       published(
         'tidal',
         'Download failed',
-        'availability download_failed — the root helper ended without a tree (no route to the registry or the Debian snapshot, a digest that did not match). Retry re-posts the source selection, whose start runs the install again.',
+        'availability download_failed — the root helper ended without a tree (no route to the registry or the Debian snapshot, a digest that did not match). Retry re-posts the source selection, which puts the runtime first in the queue again.',
         {
           service: 'failed',
           service_error: { reason: 'start_failed', message: 'Failed to start tidal' },

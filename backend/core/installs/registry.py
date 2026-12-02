@@ -17,7 +17,7 @@ playing, every step at nice 19 / idle I/O), download included:
 """
 from dataclasses import dataclass
 from enum import Enum
-from typing import Tuple
+from typing import Optional, Tuple
 
 from backend.core.models.audio_state import AudioSource
 from backend.core.updates.catalog import PROGRAMS
@@ -30,21 +30,39 @@ class Installer(Enum):
     # unpacked as root by `milo-deploy-update install-release-binary`
     # (UpdateService.install_validated).
     RELEASE_BINARY = "release_binary"
+    # A tree built and verified as root by one `milo-deploy-update` subcommand,
+    # renamed into place only once whole: the component's `subcommand`.
+    ROOT_BUILDER = "root_builder"
 
 
 @dataclass(frozen=True)
 class Component:
     """One thing a unit installs for itself.
 
-    `key` names its catalog entry (`core/updates/catalog.py`), where its
-    version, its digest and its download are declared. `source` is the source
-    that cannot start without it, and its Dock app. `marker` is the file whose
-    presence is the component's: the one its daemon cannot start without.
+    `key` names it in the logs; for a release binary it is also its catalog
+    entry (`core/updates/catalog.py`), where its version, its digest and its
+    download are declared. `source` is the source that cannot start without
+    it, and its Dock app. `marker` is the file whose presence is the
+    component's: the one its daemon cannot start without. `subcommand` is the
+    root helper's verb, for a ROOT_BUILDER.
     """
     key: str
     source: AudioSource
     installer: Installer
     marker: str
+    subcommand: Optional[str] = None
+
+
+# The Tidal Connect runtime: Tidal's proprietary SDK with iFi's device
+# certificate, built by `milo-deploy-update install-tidal-runtime` from
+# `provisioning/tidal_connect_runtime.py`, every byte checked against a digest.
+# Its loader is the file the launcher (`rootfs/usr/local/bin/milo-tidal-connect`)
+# runs the daemon through and refuses to start without; the spellings of the
+# tree, the loader and the verb on each side are held equal by
+# `tests/architecture/test_daemon_rendezvous.py`.
+TIDAL_RUNTIME_ROOT = "/opt/milo/tidal-connect"
+TIDAL_RUNTIME_LOADER = "lib/ld-linux-armhf.so.3"
+TIDAL_INSTALL_SUBCOMMAND = "install-tidal-runtime"
 
 
 COMPONENTS: Tuple[Component, ...] = (
@@ -53,5 +71,12 @@ COMPONENTS: Tuple[Component, ...] = (
         source=AudioSource.SPOTIFY,
         installer=Installer.RELEASE_BINARY,
         marker=PROGRAMS["go-librespot"]["binary_path"],
+    ),
+    Component(
+        key="tidal-connect",
+        source=AudioSource.TIDAL,
+        installer=Installer.ROOT_BUILDER,
+        marker=f"{TIDAL_RUNTIME_ROOT}/{TIDAL_RUNTIME_LOADER}",
+        subcommand=TIDAL_INSTALL_SUBCOMMAND,
     ),
 )

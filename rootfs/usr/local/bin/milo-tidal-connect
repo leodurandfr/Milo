@@ -4,8 +4,8 @@
 # The daemon is a 32-bit armhf binary from Tidal's Connect Device SDK, built
 # against Debian-stretch-era libraries. It is NOT run through Docker (nothing
 # in Milō is): `milo-deploy-update install-tidal-runtime` materializes a private
-# runtime tree under $TIDAL_ROOT the first time Tidal is selected (the image
-# does not carry it), and this script invokes the binary through that tree's
+# runtime tree under $TIDAL_ROOT once the unit is online with Tidal in the Dock
+# (the image does not carry it; backend/core/installs/), and this script invokes the binary through that tree's
 # own dynamic loader. No system-wide armhf packages, no chroot, no container —
 # uninstalling is `rm -rf` on one directory.
 #

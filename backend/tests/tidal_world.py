@@ -50,8 +50,12 @@ from unittest.mock import AsyncMock, Mock
 from backend.core import audio_source
 from backend.core.models.audio_state import AudioSource
 from backend.sources.tidal import controller_socket as controller_module
-from backend.sources.tidal import runtime as runtime_module
-from backend.sources.tidal.runtime import RUNTIME_LOADER
+from backend.core.installs import service as installs_module
+from backend.core.installs.registry import (
+    TIDAL_INSTALL_SUBCOMMAND, TIDAL_RUNTIME_LOADER, Component, Installer,
+)
+from backend.core.installs.service import InstallService
+from backend.core.models.audio_state import ConnectivityLevel
 from backend.sources.tidal.source import TidalSource
 from backend.tests.golden.harness import (
     AsyncioProxy, VirtualClock, WireReader, make_settings, make_state_machine, settle, use_virtual_wall,
@@ -70,8 +74,8 @@ _START, _END = b"\xff\x02", b"\xff\x03"
 
 def installed_runtime(root: Path) -> str:
     """A runtime tree as `milo-deploy-update install-tidal-runtime` leaves one,
-    as far as the source looks: its loader in place (sources/tidal/runtime.py)."""
-    loader = root / RUNTIME_LOADER
+    as far as the unit looks: its loader in place (core/installs/registry.py)."""
+    loader = root / TIDAL_RUNTIME_LOADER
     loader.parent.mkdir(parents=True, exist_ok=True)
     loader.write_bytes(b"\x7fELF")
     return str(root)
@@ -305,19 +309,34 @@ class TidalWorld(WireReader):
             create_subprocess_exec = staticmethod(self.helper.create_subprocess_exec)
             to_thread = staticmethod(inline)
 
-        monkeypatch.setattr(runtime_module, "asyncio", RuntimeAsyncio(asyncio.sleep))
+        monkeypatch.setattr(installs_module, "asyncio", RuntimeAsyncio(asyncio.sleep))
         monkeypatch.setattr(controller_module, "asyncio", ControllerAsyncio(sleep))
         monkeypatch.setattr(audio_source, "asyncio", AsyncioProxy(sleep))
         monkeypatch.setattr(audio_source, "ProcessWatch", Watch, raising=False)
 
         self.machine, self.recorder = make_state_machine()
+        self.settings = make_settings(settings)
         self.source = TidalSource(
-            {"socket_path": str(tmp_path / "tisoc.sock"), "runtime_root": str(runtime_root)},
+            {"socket_path": str(tmp_path / "tisoc.sock")},
             state_machine=self.machine,
-            settings_service=make_settings(settings),
+            settings_service=self.settings,
             systemd_manager=systemd,
         )
         self.machine.register_source(AudioSource.TIDAL, self.source)
+        # The unit's installs, with Tidal's runtime the one component, its tree
+        # under tmp_path and the link up: what holds a start until the tree is
+        # there. Not initialized: a scenario that wants the boot's queue asks.
+        self.installs = InstallService(
+            self.settings,
+            update_service=Mock(),
+            connectivity_service=Mock(level=ConnectivityLevel.FULL),
+            components=(Component(
+                key="tidal-connect", source=AudioSource.TIDAL, installer=Installer.ROOT_BUILDER,
+                marker=str(runtime_root / TIDAL_RUNTIME_LOADER), subcommand=TIDAL_INSTALL_SUBCOMMAND,
+            ),),
+        )
+        self.installs.set_state_machine(self.machine)
+        self.machine.install_service = self.installs
 
     def _push_later(self, delay: float, *messages: Dict[str, Any]) -> None:
         """The daemon pushes `messages` `delay` seconds of the scenario's clock
