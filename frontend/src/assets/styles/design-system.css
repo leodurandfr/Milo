@@ -442,6 +442,11 @@
        so the two views overlap, both drawn, as little as possible while the
        next one comes in. */
     --transition-source-leave: 120ms var(--easeInCubic);
+    /* The full player leaving for its navigation (its cover, on the phone and
+       a computer): a little longer, since it is the whole screen going, and at
+       120 ms it read as cut. Named by its slot (data-leave-token, read by
+       swapOut), whose envelope is in BrowserSourceViews. */
+    --transition-player-leave: 180ms var(--easeInCubic);
     /* A source view coming in: a short fade, and its parts rising into place
        (utils/sourceMotion) on the subtle spring: 4 % of the 32 px rise is ~1 px
        of bounce over 0.7 s (the light spring's ~2.4 px and the snappy one's

@@ -47,6 +47,13 @@ function riseOverrides() {
     .map(([tag, token]) => ({ classes: (/class="([^"]*)"/.exec(tag)?.[1] ?? '').split(/\s+/).filter(Boolean), token })));
 }
 
+/** The swap views that name their own leave: `{ classes, token }` per `data-leave-token`,
+ *  on a slot or on the component the slot is. */
+function leaveOverrides() {
+  return SWAPPING.flatMap((file) => [...read(file).matchAll(/<[A-Za-z]\w*\b[^>]*data-leave-token="(--transition-[\w-]+)"[^>]*>/g)]
+    .map(([tag, token]) => ({ classes: (/class="([^"]*)"/.exec(tag)?.[1] ?? '').split(/\s+/).filter(Boolean), token })));
+}
+
 /** The `transform` durations declared by every rule whose selector ends on `selectorEnd`. */
 function envelopes(selectorEnd) {
   return envelopeRules(selectorEnd).map(({ token }) => token);
@@ -98,6 +105,16 @@ describe('the envelope of a source swap\'s rise', () => {
   });
 
   it('keeps a leaving view as long as its rise out plays', () => {
-    expect(new Set(envelopes('.audio-content-leave-active'))).toEqual(new Set([tokenOf('swapOut')]));
+    // Same rule as the way in: a view that names its own leave has its own
+    // envelope, on that token; every other leaving view goes on swapOut's.
+    const overrides = leaveOverrides();
+    expect(overrides.length).toBeGreaterThanOrEqual(1);
+    const rules = envelopeRules('.audio-content-leave-active');
+    const ownedBy = (rule) => overrides.find(({ classes }) => classes.some((c) => rule.selector.includes(`.${c}.`)));
+    for (const { classes, token } of overrides) {
+      const own = rules.filter((rule) => ownedBy(rule)?.classes === classes);
+      expect(own.map((rule) => rule.token), classes.join(' ')).toEqual([token]);
+    }
+    expect(new Set(rules.filter((rule) => !ownedBy(rule)).map((rule) => rule.token))).toEqual(new Set([tokenOf('swapOut')]));
   });
 });

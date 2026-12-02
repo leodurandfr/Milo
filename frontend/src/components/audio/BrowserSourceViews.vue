@@ -25,6 +25,7 @@
     <Transition name="audio-content" @enter="swapIn" @leave="swapOut" @after-enter="onOverlayEntered"
       @after-leave="playerOnScreen = false">
       <AudioPlayerFull v-if="playerShown" class="browser-view browser-player" :source="source"
+        data-leave-token="--transition-player-leave"
         @title-click="openInNavigation('title-click')"
         @secondary-click="openInNavigation('secondary-click', $event)">
         <template v-if="$slots['transport-end']" #transport-end="slotProps">
@@ -203,6 +204,13 @@ async function openInNavigation(event, payload) {
    the swap's one. */
 .browser-source > .browser-player {
   z-index: 5;
+}
+
+/* The player leaves on its own token (data-leave-token, read by swapOut): the
+   whole screen going, which the views' 120 ms made abrupt. This is that leave's
+   envelope. */
+.browser-source > .browser-player.audio-content-leave-active {
+  transition: opacity var(--transition-player-leave), transform var(--transition-player-leave);
 }
 
 /* The sheet comes in on a short ease-out rather than the swap's 400 ms: it is
