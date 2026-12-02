@@ -84,7 +84,7 @@ const { expand, collapse } = usePlayerExpansion();
 const playerShown = useExpandedView(props.source);
 const { isMobile } = useIsMobile();
 
-// The phone's pull down on the player, as the player reports it ({ progress,
+// The pull down on the player (phone and kiosk), as the player reports it ({ progress,
 // timing }, null when there is none): the navigation is drawn under it, so the
 // pull uncovers the page it returns to.
 const pullState = ref(null);

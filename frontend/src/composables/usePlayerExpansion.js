@@ -6,7 +6,7 @@
 //
 // It holds "expanded or not" for the selected source: another source opens on
 // its own default view, so a change of source drops it. Besides the full
-// player's cover (or its pull down on the phone) and the source's own icon in
+// player's cover (or its pull down on a touch screen) and the source's own icon in
 // the Dock, only an ending with nothing to resume does (BrowserSourceViews) — a
 // pause or a stop that keeps something to resume leaves the player on screen.
 //

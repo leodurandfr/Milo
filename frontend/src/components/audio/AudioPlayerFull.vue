@@ -5,8 +5,8 @@
      from its caller. What is not a command is the source's to put in the top
      row: `#top-start` (CD's tracklist) and `#top-end` (CD's eject, Bluetooth's
      disconnect) — or at the end of the transport, `#transport-end` (radio's
-     favorite). The cover — and on the phone a pull down — is the way back to
-     the navigation this player was expanded out of; the album (the title) and
+     favorite). The cover — and on a touch screen a pull down — is the way back
+     to the navigation this player was expanded out of; the album (the title) and
      artist links are emitted, never followed. -->
 <template>
   <div class="connect-player" :class="{ 'connect-player--backdrop': isDark, 'connect-player--sheet': !!navigation }" :style="sheetStyle"
@@ -119,7 +119,6 @@
 <script setup>
 import { computed, inject, useSlots, watch } from 'vue';
 import { useTheme } from '@/composables/useTheme';
-import { useIsMobile } from '@/composables/useIsMobile';
 import { usePullToDismiss } from '@/composables/usePullToDismiss';
 import { PLAYER_NAVIGATION } from '@/composables/usePlayerExpansion';
 import { useI18n } from '@/services/i18n';
@@ -163,13 +162,13 @@ const {
 // it — the only view of a source with nothing to browse — the cover is inert.
 const navigation = inject(PLAYER_NAVIGATION, null);
 
-// On the phone the player is a sheet over that navigation: pulled down, it
-// follows the finger, its top corners rounding as it goes, and slides out or
-// back. The navigation draws itself under it, behind a veil that clears as the
-// pull goes on (BrowserSourceViews), from what is reported here.
-const { isMobile } = useIsMobile();
+// The player is a sheet over that navigation, on the phone and on the kiosk
+// alike: pulled down, it follows the finger, its top corners rounding as it
+// goes, and slides out or back. The navigation draws itself under it, behind a
+// veil that clears as the pull goes on (BrowserSourceViews), from what is
+// reported here. Touch events only, so a mouse is left to the cover.
 const pull = usePullToDismiss({
-  enabled: computed(() => !!navigation && isMobile.value),
+  enabled: computed(() => !!navigation),
   onDismiss: () => navigation.back()
 });
 

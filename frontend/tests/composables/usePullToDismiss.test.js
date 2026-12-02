@@ -1,6 +1,6 @@
 // frontend/tests/composables/usePullToDismiss.test.js
 /**
- * `pullOutcome` decides whether the phone's pull down on the full player sends
+ * `pullOutcome` decides whether the touch screen's pull down on the full player sends
  * it back to the navigation or springs it back. A short slow pull dismissing
  * would close the player on a stray touch; a deliberate flick not dismissing
  * would leave the gesture working only on long, slow drags.

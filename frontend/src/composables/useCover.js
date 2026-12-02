@@ -34,7 +34,7 @@ export const UNDER_OVERLAY = Symbol('underOverlay');
  * @param {import('vue').Ref<boolean>} overlay - the overlay is shown
  * @param {{ peek?: import('vue').Ref<boolean>, reveal?: import('vue').Ref<HTMLElement|null> }} [options]
  *   `peek`: the view is drawn again under an overlay still in place (the
- *   phone's pull down). `reveal`: the view's element, whose marked parts rise
+ *   touch screen's pull down). `reveal`: the view's element, whose marked parts rise
  *   as the overlay leaves — unless it was peeked at, already on screen.
  * @returns {{ covered: import('vue').ComputedRef<boolean>, onOverlayEntered: () => void }}
  *   `covered` for the view's `.is-covered`; `onOverlayEntered` for the
