@@ -903,6 +903,13 @@ onUnmounted(() => {
     --dock-raise: calc(20px + env(safe-area-inset-bottom, 0px));
   }
 
+  /* With the mobile player bar showing, the dock opens over it: it rides a
+     little lower there, closer to the edge. Only the dock — the indicator keeps
+     its own anchor. */
+  body:has(.audio-player) .dock-container {
+    --dock-raise: calc(8px + env(safe-area-inset-bottom, 0px));
+  }
+
   .desktop-only {
     display: none;
   }
