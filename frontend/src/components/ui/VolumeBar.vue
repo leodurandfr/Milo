@@ -144,7 +144,7 @@ const volumeFillStyle = computed(() => ({
   /* Lands exactly on AudioSourceLayout's navigation header: same side inset,
      same top, and the same 64px height. */
   .volume-bar {
-    --volume-bar-top: calc(max(var(--space-05-fixed), env(safe-area-inset-top, 0px)) + var(--space-02));
+    --volume-bar-top: var(--top-line);
     width: calc(100% - 2 * var(--space-05));
     top: var(--volume-bar-top);
     /* Hidden fully above the screen edge whatever the safe-area inset adds to

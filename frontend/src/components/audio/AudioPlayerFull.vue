@@ -569,7 +569,7 @@ const { shownArtwork, preloadArtwork, fades, settleFromLoad, settleFromError } =
     --bottom-edge: var(--space-06);
     padding-left: var(--space-05);
     padding-right: var(--space-05);
-    padding-top: max(var(--space-05), env(safe-area-inset-top, 0px));
+    padding-top: var(--top-line);
     padding-bottom: max(var(--bottom-edge), env(safe-area-inset-bottom, 0px));
 
     flex-direction: column;

@@ -602,7 +602,7 @@ const mobilePlayerPadding = computed(() => `${props.playerMobileHeight}px`)
   .content-container {
     width: 100%;
     max-width: none;
-    padding-top: calc(max(var(--space-05-fixed), env(safe-area-inset-top, 0px)) + var(--space-02));
+    padding-top: var(--top-line);
     padding-bottom: var(--space-08);
   }
 
@@ -627,7 +627,7 @@ const mobilePlayerPadding = computed(() => `${props.playerMobileHeight}px`)
      is no column to offset against — the pill stays centred in both states. */
   .scroll-top-anchor,
   .scroll-top-anchor.has-player {
-    top: calc(max(var(--space-05-fixed), env(safe-area-inset-top, 0px)) + var(--space-02));
+    top: var(--top-line);
     transform: translateX(-50%);
   }
 }

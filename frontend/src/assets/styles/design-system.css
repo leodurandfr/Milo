@@ -290,6 +290,11 @@
        glass grows by it instead of moving. Guarded by screenInset.test.js. */
     --screen-inset: 0px;
 
+    /* Where a mobile screen's first element starts — read only by the mobile
+       layout, which declares it (TOP LINE, below); the floor elsewhere. */
+    --top-line: var(--space-05-fixed);
+
+
 
     /* === CONTROLS === */
     /* The thickness of a slider's rail (RangeSlider, DoubleRangeSlider) and of
@@ -600,6 +605,20 @@
 
         /* === CONTROLS (Mobile) === */
         --rail-height: 28px;
+
+        /* === TOP LINE (Mobile) ===
+           Where the first element of a screen starts (the full player's cover,
+           the navigation header, the volume HUD): as far below the Dynamic
+           Island as the island is below the screen's edge. The island is not
+           exposed to CSS, but iOS sets the safe area at its bottom + 11pt and
+           its top at the safe area - 48pt (59 -> 11..48, 62 -> 14..51), so the
+           symmetric line is 2 * inset - 59px. A notch or no inset at all falls
+           back to the inset, then to the fixed floor. */
+        --top-line: max(
+            var(--space-05-fixed),
+            env(safe-area-inset-top, 0px),
+            calc(2 * env(safe-area-inset-top, 0px) - 59px)
+        );
 
 
 
