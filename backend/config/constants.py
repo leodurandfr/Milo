@@ -80,10 +80,9 @@ RADIO_COVERS_DIR = MILO_DATA_DIR / "radio_covers"
 # sources/radio/inband_memory.py). A disposable derived cache: no
 # schema_version, safe to delete, each station is learned again as it plays.
 RADIO_INBAND_FILE = MILO_DATA_DIR / "radio_inband.json"
-# How each Infomaniak stream host knows a listener (its agent, or its cookie)
-# and the listener cookie it handed out (see sources/radio/stream_access.py). A
-# disposable derived cache: no schema_version, safe to delete, the next tune
-# asks again.
+# Which of Infomaniak's two streaming servers each stream host is, and so the
+# agent it is tuned under (see sources/radio/stream_access.py). A disposable
+# derived cache: no schema_version, safe to delete, the next tune asks again.
 RADIO_STREAM_ACCESS_FILE = MILO_DATA_DIR / "radio_stream_access.json"
 NAVIDROME_DATA_DIR = MILO_DATA_DIR / "navidrome"   # Navidrome DataFolder (DB, cache)
 # Service-account credentials, provisioned once on first boot by

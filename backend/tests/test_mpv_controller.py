@@ -747,31 +747,6 @@ class TestLoadfile:
             "loadfile", "http://example.test/a", "replace", -1, "start=3,user-agent=curl/8.7.1",
         ]]
 
-    async def test_the_cookie_rides_on_the_load_as_one_quoted_header(self, live_mpv):
-        """Measured on mpv 0.40 (2026-12-02): `http-header-fields` set on the
-        load is sent on that connection and gone from the next. Unquoted, the
-        header's `=` and the option list's commas would be read as syntax."""
-        controller, fake = live_mpv
-
-        await controller.loadfile(
-            "http://example.test/a", user_agent="curl/8.7.1", cookie="IcecastId=1-2", mode="replace",
-        )
-
-        loads = [f for f in fake.received if f[0] == "loadfile"]
-        assert loads == [[
-            "loadfile", "http://example.test/a", "replace", -1,
-            "user-agent=curl/8.7.1,http-header-fields=%21%Cookie: IcecastId=1-2",
-        ]]
-
-    async def test_a_cookie_with_a_line_break_is_refused_before_mpv_sees_it(self, live_mpv):
-        """It would end the header and start one of the stream's choosing."""
-        controller, fake = live_mpv
-
-        with pytest.raises(ValueError):
-            await controller.loadfile("http://example.test/a", cookie="a=b\r\nX: y", mode="replace")
-
-        assert not [f for f in fake.received if f[0] == "loadfile"]
-
     async def test_an_agent_with_a_comma_is_refused_before_mpv_sees_it(self, live_mpv):
         """Unquoted, the comma would end the option there and hand mpv the
         rest as an option of its own."""

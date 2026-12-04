@@ -290,8 +290,7 @@ class MpvSim:
         return True
 
     async def loadfile(self, url: str, *, start_s: Optional[float] = None,
-                       user_agent: Optional[str] = None, cookie: Optional[str] = None,
-                       mode: str) -> Optional[int]:
+                       user_agent: Optional[str] = None, mode: str) -> Optional[int]:
         self.sent.append(("loadfile", url, mode, start_s))
         if not self._ok():
             return None
@@ -300,8 +299,6 @@ class MpvSim:
             options["start"] = str(start_s)
         if user_agent is not None:
             options["user-agent"] = user_agent
-        if cookie is not None:
-            options["cookie"] = cookie
         if mode not in ("replace", "append", "insert-next"):
             raise ValueError(f"loadfile mode {mode!r} is not modelled")
         self._finish_drain()

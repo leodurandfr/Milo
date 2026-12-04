@@ -296,10 +296,10 @@ class RadioSource(MpvAudioSource):
         # default way, and one proved "Artist - Title" is kept too, so a song
         # the station's own order finds nothing for is still read that way.
         self._inband = InbandMemory()
-        # How each Infomaniak stream host knows a listener - by agent (AIS9) or
-        # by its cookie (IcecastSC) - and the cookie: tuned that way, an AIS9
-        # host plays no ad, and an IcecastSC host skips its intro for a tune
-        # within 5-10 min of the last one (never for the first after that).
+        # Which of Infomaniak's two servers each stream host is, and so the
+        # agent it is tuned under: an AIS9 host plays no ad to `curl/`, and an
+        # IcecastSC host skips its intro for a tune within 5 min of the last
+        # one under the same agent (never for the first after that).
         self._stream_access = StreamAccess()
 
         # Radio France's own now-playing, read for the Radio France stations.
@@ -450,8 +450,7 @@ class RadioSource(MpvAudioSource):
         async def load():
             if await self._mpv_ready() and await self._set_mpv_pause(False):
                 return await self._mpv.loadfile(
-                    session.stream_url, user_agent=access.agent,
-                    cookie=access.cookie, mode="replace",
+                    session.stream_url, user_agent=access.agent, mode="replace",
                 )
             return None
 
@@ -749,7 +748,6 @@ class RadioSource(MpvAudioSource):
         track = _parse_inband_track(metadata, title_first=self._inband.title_first(key))
 
         if track:
-            session.empty_inband_polls = 0
             session.inband_empty_streak = 0
             if not session.inband_seen:
                 session.inband_seen = True
@@ -757,7 +755,10 @@ class RadioSource(MpvAudioSource):
                 if self._shazam and self._shazam.is_running:
                     await self._shazam.stop()
                 self._inband.saw_titles(key)
+                # Before the count of empty polls is reset: it is what the
+                # line reports.
                 self._report_first_title(session)
+            session.empty_inband_polls = 0
             if self._track_key(track) != self._track_key(session.inband_track):
                 session.inband_track = track
                 # Set before the publish: it already says a cover is on its way.
@@ -840,9 +841,9 @@ class RadioSource(MpvAudioSource):
     def _tune_check(self, session: RadioSession, outcome: str) -> None:
         access = session.access
         self._logger.info(
-            "Tune check: %r on %s, agent=%s, cookie=%s: %s",
+            "Tune check: %r on %s, agent=%s: %s",
             session.station.get("name"), urlparse(session.stream_url).hostname,
-            access.agent or "mpv's own", "sent" if access.cookie else "none", outcome,
+            access.agent or "mpv's own", outcome,
         )
 
     @staticmethod

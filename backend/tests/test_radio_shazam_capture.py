@@ -30,7 +30,7 @@ import backend.sources.radio.shazam as shazam_mod
 from backend.sources.radio.shazam import (
     RecognitionQuota, ShazamRecognitionService, ShazamRefused,
 )
-from backend.sources.radio.stream_access import Access
+from backend.sources.radio.stream_access import PLAYER_AGENT, StreamAccess
 from backend.sources.radio.stream_agent import agent_for
 from backend.tests.shazam_world import Reply, ShazamWorld, match
 
@@ -187,36 +187,32 @@ class TestCaptureUserAgent:
         assert "-user_agent" not in spawns[0]
 
 
-class TestCaptureCookie:
-    """Infomaniak's IcecastSC server plays an intro to a listener it does not
-    know by its cookie (measured 2026-12-02), and every capture is a new
-    connection: it sends the cookie the radio holds, as a header ffmpeg
-    binds to the input."""
+class TestCaptureOnIcecastSC:
+    """Infomaniak's IcecastSC server plays its intro to a listener it has not
+    heard within minutes, and remembers one by the address and the agent
+    (measured 2026-12-03/04). Every capture is a new connection: it sends the
+    agent the tune sent, or ffmpeg's own (`Lavf/…`) is a stranger the intro
+    is played to, and Shazam fingerprints the intro."""
 
     URL = "http://gene-wr05.ice.infomaniak.ch/gene-wr05.mp3"
 
     @pytest.mark.asyncio
-    async def test_the_held_cookie_is_an_input_header(self, spawns):
+    async def test_the_tunes_agent_is_an_input_option(self, spawns):
+        async def icecastsc(url, agent):
+            return ["IcecastId=1-2; Domain=infomaniak.ch; Path=/"]
+
+        access = StreamAccess(fetch=icecastsc)
+        await access.access_for(self.URL)               # the tune's ask
         service = ShazamRecognitionService(
-            settings_service=Mock(), quota=RecognitionQuota(),
-            stream_access=lambda url: Access(cookie="IcecastId=1-2") if url == self.URL else Access(),
+            settings_service=Mock(), quota=RecognitionQuota(), stream_access=access.known,
         )
 
         await service._capture_audio(self.URL)
 
         argv = spawns[0]
-        assert argv[argv.index("-headers") + 1] == "Cookie: IcecastId=1-2\r\n"
-        assert argv.index("-headers") < argv.index("-i")
-
-    @pytest.mark.asyncio
-    async def test_no_cookie_held_sends_no_header(self, spawns):
-        service = ShazamRecognitionService(
-            settings_service=Mock(), quota=RecognitionQuota(), stream_access=lambda url: Access(),
-        )
-
-        await service._capture_audio(self.URL)
-
-        assert "-headers" not in spawns[0]
+        assert argv[argv.index("-user_agent") + 1] == PLAYER_AGENT
+        assert argv.index("-user_agent") < argv.index("-i")
+        assert "-headers" not in argv
 
 
 class TestCaptureFailures:

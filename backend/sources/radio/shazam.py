@@ -323,8 +323,8 @@ class ShazamRecognitionService:
             quota: the request budget shared with every other run (RadioSource's)
             on_track_changed: Async callback invoked when the shown track changes,
                               with the track dict or None (cleared).
-            stream_access: the agent and listener cookie a capture of a URL
-                           connects with (stream_access.StreamAccess.known).
+            stream_access: the agent a capture of a URL connects with
+                           (stream_access.StreamAccess.known).
         """
         self._settings_service = settings_service
         self._quota = quota
@@ -542,10 +542,9 @@ class ShazamRecognitionService:
         and wraps it with Python's wave module to produce correct RIFF headers.
 
         Each capture is a new connection: on a host that plays an ad or an
-        intro to a listener it does not know, it carries the agent and the
-        listener cookie the tune carried (`stream_access`) - input options,
-        before `-i`, or ffmpeg drops them - so the capture hears the live
-        stream rather than the ad.
+        intro to a listener it does not know, it carries the agent the tune
+        carried (`stream_access`) - an input option, before `-i`, or ffmpeg
+        drops it - so the capture hears the live stream rather than the ad.
         """
         process = None
         try:
@@ -553,8 +552,6 @@ class ShazamRecognitionService:
             access = self._stream_access(url)
             if access.agent is not None:
                 cmd += ["-user_agent", access.agent]
-            if access.cookie is not None:
-                cmd += ["-headers", f"Cookie: {access.cookie}\r\n"]
             cmd += [
                 "-i", url,
                 "-t", str(SEGMENT_DURATION_SECONDS),

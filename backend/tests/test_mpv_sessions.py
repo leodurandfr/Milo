@@ -130,19 +130,18 @@ class RadioRig(Rig):
         source._radio_api = api
         source._artwork = Mock()
         source._artwork.resolve = AsyncMock(return_value=None)
-        # The stream's answer to the radio asking a host how it knows its
-        # listeners: the Set-Cookie lines it hands out (none unless a scenario
-        # says so), and
-        # every ask, as (url, agent, cookie sent); `cookie_ask_error` is what
-        # an ask raises instead (the stream unreachable).
+        # The stream's answer to the radio asking a host which server it is:
+        # the Set-Cookie lines it hands out (none unless a scenario says so),
+        # and every ask, as (url, agent); `host_ask_error` is what an ask
+        # raises instead (the stream unreachable).
         self.set_cookie_lines: list = []
-        self.cookie_asks: list = []
-        self.cookie_ask_error: Optional[BaseException] = None
+        self.host_asks: list = []
+        self.host_ask_error: Optional[BaseException] = None
 
-        async def fetch(url, agent, cookie):
-            self.cookie_asks.append((url, agent, cookie))
-            if self.cookie_ask_error is not None:
-                raise self.cookie_ask_error
+        async def fetch(url, agent):
+            self.host_asks.append((url, agent))
+            if self.host_ask_error is not None:
+                raise self.host_ask_error
             return list(self.set_cookie_lines)
 
         source._stream_access = StreamAccess(fetch=fetch)
