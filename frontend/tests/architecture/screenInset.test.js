@@ -141,6 +141,7 @@ const SHELLS = [
   ['views/MainView.vue', '.SettingsAccess', 'height'],
   ['components/music-library/views/LibraryHome.vue', '.index-bucket', 'scroll-margin-top'],
   ['components/music-library/ArtistIndexRail.vue', '.index-rail', 'height'],
+  ['views/LogsView.vue', '.logs', 'padding'],
 ];
 
 describe('screen inset', () => {

@@ -303,7 +303,14 @@ onMounted(load);
   gap: var(--space-04);
   height: 100%;
   overflow-y: auto;
-  padding: var(--space-05);
+  /* A full page with no chrome holds its content at all four edges itself:
+     clear of the kiosk's bezel (the token) and of a phone's notch, home
+     indicator and rounded corners (env(), 0 elsewhere). */
+  padding:
+    calc(var(--space-05) + var(--screen-inset) + env(safe-area-inset-top, 0px))
+    calc(var(--space-05) + var(--screen-inset) + env(safe-area-inset-right, 0px))
+    calc(var(--space-05) + var(--screen-inset) + env(safe-area-inset-bottom, 0px))
+    calc(var(--space-05) + var(--screen-inset) + env(safe-area-inset-left, 0px));
   background: var(--color-ground);
   color: var(--color-text);
 }
@@ -482,7 +489,12 @@ onMounted(load);
 
 @media (max-aspect-ratio: 4/3) and (max-width: 1023px) {
   .logs {
-    padding: var(--space-04);
+    /* The header starts on the screen's top line, as the player's does. */
+    padding:
+      var(--top-line)
+      calc(var(--space-04) + env(safe-area-inset-right, 0px))
+      calc(var(--space-04) + env(safe-area-inset-bottom, 0px))
+      calc(var(--space-04) + env(safe-area-inset-left, 0px));
   }
 
   .logs__row {
