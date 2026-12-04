@@ -297,8 +297,9 @@ class RadioSource(MpvAudioSource):
         # the station's own order finds nothing for is still read that way.
         self._inband = InbandMemory()
         # How each Infomaniak stream host knows a listener - by agent (AIS9) or
-        # by its cookie (IcecastSC) - and the cookie: tuned that way, a host
-        # skips the intro it plays to a listener it does not know.
+        # by its cookie (IcecastSC) - and the cookie: tuned that way, an AIS9
+        # host plays no ad, and an IcecastSC host skips its intro for a tune
+        # within 5-10 min of the last one (never for the first after that).
         self._stream_access = StreamAccess()
 
         # Radio France's own now-playing, read for the Radio France stations.
@@ -814,8 +815,9 @@ class RadioSource(MpvAudioSource):
         does not know, saying how soon the stream named a song: within a poll
         or two when it opened on the live programme, after ~20 s when it
         opened on Generations' intro (which runs under no title). It is what
-        tells, over days, whether `stream_access` keeps the intro away; a
-        station that names nothing (Nova) never writes it."""
+        tells, over days, which tunes `stream_access` keeps the intro away
+        from (on IcecastSC, only those within minutes of the last); a station
+        that names nothing (Nova) never writes it."""
         if session.access is not None:
             within_s = (session.empty_inband_polls + 1) * _INBAND_POLL_TICKS
             self._tune_check(session, f"first title within {within_s} s of sound")

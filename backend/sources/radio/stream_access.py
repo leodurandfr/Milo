@@ -11,13 +11,38 @@ checked against the audio; AIS9 announces its ad, `insertionType='preroll'`):
 * **AIS9** (Nova) goes by the agent: `curl/` got the live stream 24 times out
   of 24, `libmpv` the ad every time (`stream_agent.py`). It hands out only a
   session cookie, new at every connection, that changes nothing.
-* **IcecastSC** (the Generations streams) goes by its listener cookie
-  (`IcecastId`, 30 days, domain infomaniak.ch). Sent back from the unit's own
+* **IcecastSC** (Generations, Radio Meuh) plays its intro (~20 s; ~30 s on
+  Meuh about half the time) to a listener it does not remember, and
+  remembers one for 5-10 minutes only: by its listener cookie (`IcecastId`,
+  30 days, domain infomaniak.ch) when the connection sends one, by the
+  address and the agent when it sends none. Sent back from the unit's own
   mpv under mpv's own agent, a cookie it issued got the live stream 28 times
-  out of 28, over two streams and cookies obtained under three agents; under
-  `curl/8.7.1` the same fresh cookies got the intro 19 times out of 21, and
-  an agent never sent before with no cookie got it 12 times out of 12. A
-  cookie it did not issue is refused.
+  out of 28 in tunes minutes apart (2026-12-02); under `curl/8.7.1` fresh
+  cookies got the intro 19 times out of 21. A cookie it did not issue is
+  refused. The overnight ladder of 2026-12-03 (each connection as the radio
+  sends it, heard 35 s) bounds the memory: 5 min after the last connection,
+  the live stream; after 10, 20, 40, 80, 160 and 320 min, the intro on the
+  first connection and the live stream on the next, 3 s later. Over 24 h on
+  2026-12-03/04, 38 pairs of connections 3 s apart after 10-60 min of
+  silence, each sent at random as mpv with the unit's cookie, as mpv with
+  none, or as an agent never sent before: the first opened on the intro 33
+  times out of 38 whatever it sent (9 of 11, 12 of 14, 12 of 13 - the five
+  live ones fell in all three alike); the second got the live stream 10
+  times out of 10 when it sent what the first had (the same cookie, or
+  mpv's agent with no cookie after mpv's), and the intro 28 times out of 28
+  otherwise (a cookie the first had not sent, or another agent). Only an
+  intro heard to its end is remembered: one cut at 16 and 17 s (2026-12-02)
+  played again at the next tune.
+
+So nothing spares the intro to the first tune after a silence of 10 minutes
+or more - not the cookie, not the agent - and that tune plays it once. A
+tune within 5 minutes of the last (a stop and its resume, a station and
+back) opens on the live programme. The cookie holds that memory on the
+unit's cookie; mpv's agent with no cookie held it as well, on the address.
+Spending the intro on a silent connection before the tune would play its
+20-30 s as silence (the server sends ~8 s at once, then in real time), and
+keeping the unit known by connecting every few minutes would count it as a
+listener around the clock: neither is done.
 
 The server is told apart by asking: the first time a host under the domain is
 tuned, Milō asks it for its answer's headers and closes the connection before

@@ -18,9 +18,11 @@ every time.
 The agent is not enough on Infomaniak's other server, IcecastSC (the
 Generations streams): the same day `curl/8.7.1` got the intro 6 times out of
 6 on one stream and the live stream 6 out of 6 on another, and `curl/`
-versions never sent before got it 8 times out of 12. What that server goes by
-is its listener cookie: `stream_access.py` tells the two servers apart and
-connects to each the way it goes by.
+versions never sent before got it 8 times out of 12. That server plays its
+intro to a listener it does not remember, and remembers one for minutes
+only - by its listener cookie, or without one by the address and the agent:
+`stream_access.py` tells the two servers apart and connects to each the way
+it goes by.
 
 So the agent cannot be one value for every station. On 2026-11-27, over the 52
 distinct hosts of radio-browser's most-played stations, two refuse `curl/`:

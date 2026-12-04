@@ -243,7 +243,9 @@ class TestStreamAccess:
     """Infomaniak's two servers go by different things (measured 2026-12-02):
     AIS9 (Nova) by the agent, IcecastSC (Generations) by the listener cookie it
     hands out, which under mpv's own agent got the live stream 28 times out of
-    28 and under `curl/8.7.1` mostly the intro. The radio asks each new host
+    28 in tunes minutes apart (the server remembers a listener 5-10 min, so
+    the first tune after a longer silence plays the intro whatever is sent)
+    and under `curl/8.7.1` mostly the intro. The radio asks each new host
     once, keeps what it is, and tunes it its way; a station elsewhere is never
     asked."""
 
